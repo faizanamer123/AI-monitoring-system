@@ -1,0 +1,128 @@
+---
+/**
+ * Subpage hero: compact full-bleed ink band (the reference sites' `vhero`), breadcrumb,
+ * h1 with an accent second line, lead, ≤ 2 CTAs, chips, and the page's motif on the right.
+ * With a generated photo for the page (meta/ASSETS.md) the photo fills the band behind a
+ * scrim instead, like the reference sites' subpage heroes.
+ */
+import { Image } from 'astro:assets';
+import Icon from './Icon.astro';
+import Motif, { type MotifName } from './Motif.astro';
+import { photo as photoOf, SLOTS, type SlotName } from '../data/photos';
+import { url } from '../lib/url';
+
+interface Cta { href: string; label: string; icon?: 'arrow' | 'github' | 'chart' | 'terminal' | 'check'; kind?: 'cta' | 'outline' }
+interface Props {
+  crumbs: { label: string; href?: string }[];
+  h1: string;
+  accent?: string;
+  lead: string;
+  ctas?: Cta[];
+  chips?: string[];
+  motif: MotifName;
+  photo?: SlotName;
+}
+const { crumbs, h1, accent, lead, ctas = [], chips = [], motif, photo } = Astro.props;
+const shot = photo ? photoOf(photo) : undefined;
+const slot = photo ? SLOTS[photo] : undefined;
+---
+<section class:list={['phero on-ink', { 'phero--photo': shot }]} aria-labelledby="page-title" data-sx-surface="dark">
+  <div class="phero__bg" aria-hidden="true">
+    <svg class="phero__grid" preserveAspectRatio="none">
+      <defs>
+        <pattern id="phero-grid" width="24" height="24" patternUnits="userSpaceOnUse">
+          <path d="M24 0H0V24" fill="none" stroke="rgb(255 255 255 / 0.05)" stroke-width="1" />
+        </pattern>
+      </defs>
+      <rect width="100%" height="100%" fill="url(#phero-grid)" />
+    </svg>
+    {shot && slot && <Image class="phero__photo" src={shot} alt={slot.alt} widths={[768, 1152, 1536]} sizes="100vw" format="webp" quality={80} loading="eager" style={`object-position:${slot.position}`} />}
+    {shot && <div class="phero__scrim"></div>}
+    <div class="blob" style="width:420px;height:420px;left:-160px;top:-160px;background:rgb(96 165 250 / 0.16)"></div>
+  </div>
+  <div class="container phero__inner">
+    <div class="phero__copy">
+      <nav aria-label="Breadcrumb">
+        <ol class="crumbs">
+          <li><a href={url()}>Home</a></li>
+          {crumbs.map((c, i) => (
+            <li>{c.href && i < crumbs.length - 1 ? <a href={c.href}>{c.label}</a> : <span aria-current="page">{c.label}</span>}</li>
+          ))}
+        </ol>
+      </nav>
+      <h1 id="page-title">{h1}{accent && <> <span class="phero__accent">{accent}</span></>}</h1>
+      <p class="lead" set:html={lead} />
+      {ctas.length > 0 && (
+        <div class="phero__ctas">
+          {ctas.map((c) => (
+            <a class={`btn ${c.kind === 'outline' ? 'btn-outline' : 'btn-cta'}`} href={c.href} rel={c.href.startsWith('http') ? 'noopener' : undefined}>
+              {c.icon && c.icon !== 'arrow' && <Icon name={c.icon} />}
+              {c.label}
+              {(!c.icon || c.icon === 'arrow') && <Icon name="arrow" />}
+            </a>
+          ))}
+        </div>
+      )}
+      {chips.length > 0 && (
+        <ul class="phero__chips">
+          {chips.map((c) => <li><Icon name="check" />{c}</li>)}
+        </ul>
+      )}
+    </div>
+    {!shot && (
+      <div class="phero__art">
+        <Motif name={motif} />
+      </div>
+    )}
+  </div>
+  {shot && <p class="phero__credit">Generated illustration</p>}
+</section>
+
+<style>
+  .phero {
+    position: relative; isolation: isolate; overflow: hidden; color: var(--on-ink);
+    background: linear-gradient(135deg, var(--ink) 0%, var(--ink-2) 100%);
+    padding: clamp(7rem, 6rem + 3vw, 8.25rem) 0 clamp(3rem, 2.4rem + 2.5vw, 4.5rem);
+  }
+  .phero__bg { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
+  .phero__grid { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .phero__photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .phero__scrim { position: absolute; inset: 0; background: linear-gradient(90deg, rgb(10 22 34 / 0.95) 0%, rgb(10 22 34 / 0.9) 50%, rgb(10 22 34 / 0.8) 66%, rgb(10 22 34 / 0.3) 85%, rgb(10 22 34 / 0.15) 100%), linear-gradient(0deg, rgb(10 22 34 / 0.5), transparent 40%), linear-gradient(180deg, rgb(10 22 34 / 0.65), transparent 140px); }
+  .phero--photo { min-height: min(78svh, 680px); display: flex; align-items: center; }
+  .phero--photo .phero__inner { grid-template-columns: minmax(0, 640px); }
+  .phero__credit { position: absolute; right: max(var(--gutter), calc((100% - var(--container)) / 2)); bottom: 0.9rem; margin: 0; padding: 0.2rem 0.6rem; border-radius: 999px; background: rgb(7 12 22 / 0.72); font-size: 0.75rem; color: var(--on-ink); }
+  .phero__inner { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr); gap: clamp(2rem, 1rem + 3vw, 4rem); align-items: center; }
+  .phero__copy { display: grid; gap: 1.15rem; align-content: start; }
+  .phero h1 { color: #fff; font-size: clamp(2.375rem, 1.2rem + 4vw, 3.875rem); line-height: 1.06; }
+  .phero__accent { display: block; color: var(--ink-accent); text-wrap: balance; }
+  .phero .lead { color: var(--on-ink-2); max-width: 58ch; }
+  .phero .lead :global(code) { background: rgb(255 255 255 / 0.1); color: var(--on-ink); }
+  .crumbs { display: flex; flex-wrap: wrap; gap: 0.25rem 0.5rem; list-style: none; margin: 0; padding: 0; font-size: 0.875rem; color: var(--on-ink-2); }
+  .crumbs li + li::before { content: '/' / ''; margin-right: 0.5rem; color: var(--on-ink-muted); }
+  .crumbs a { color: var(--on-ink); text-decoration-color: rgb(232 240 246 / 0.4); }
+  .crumbs a:hover { color: #fff; }
+  .crumbs [aria-current] { color: var(--on-ink); }
+  .phero__ctas { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 0.25rem; }
+  @media (max-width: 600px) {
+    .phero__ctas { flex-direction: column; align-items: stretch; max-width: 26rem; }
+    .phero__ctas :global(.btn) { justify-content: center; }
+  }
+  .phero__chips { display: flex; flex-wrap: wrap; gap: 0.5rem; list-style: none; margin: 0.25rem 0 0; padding: 0; }
+  .phero__chips li { display: inline-flex; align-items: center; gap: 0.45rem; padding: 0.38rem 0.85rem; border-radius: 999px; background: rgb(0 0 0 / 0.3); border: 1px solid rgb(255 255 255 / 0.2); font-size: 0.8125rem; font-weight: 600; color: #fff; }
+  .phero__chips :global(svg) { width: 15px; height: 15px; color: var(--amber); }
+  .phero__art { aspect-ratio: 3 / 2; border-radius: 18px; overflow: hidden; }
+  @media (prefers-reduced-motion: no-preference) {
+    .phero__copy > * { animation: rise 650ms var(--ease-out-expo) both; animation-delay: calc(var(--pl-wait) + var(--n, 0) * 60ms); }
+    .phero__copy > :nth-child(2) { --n: 1; }
+    .phero__copy > :nth-child(3) { --n: 2; }
+    .phero__copy > :nth-child(4) { --n: 3; }
+    .phero__copy > :nth-child(5) { --n: 4; }
+    .phero__art { animation: rise 800ms var(--ease-out-expo) both calc(var(--pl-wait) + 150ms); }
+  }
+  @keyframes rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+  @media (max-width: 900px) {
+    .phero__inner { grid-template-columns: 1fr; }
+    .phero--photo .phero__scrim { background: linear-gradient(180deg, rgb(10 22 34 / 0.85), transparent 140px), linear-gradient(0deg, rgb(10 22 34 / 0.96) 45%, rgb(10 22 34 / 0.55) 100%); }
+    .phero__art { max-width: 520px; }
+  }
+</style>

@@ -16,6 +16,18 @@ datasets/
 matlab_original/
 
 # ---------------------------------------------------------------------------
+# Secrets. API keys (e.g. OPENAI_API_KEY for the generated photos) live in env
+# files that never leave this machine. Patterns without a slash match in every
+# folder, web/ included. Only a keyless template, .env.example, may be committed.
+# ---------------------------------------------------------------------------
+.env
+.env.*
+*.env
+.envrc
+!.env.example
+.claude/settings.local.json
+
+# ---------------------------------------------------------------------------
 # Environment
 # ---------------------------------------------------------------------------
 .venv/
@@ -25,6 +37,7 @@ __pycache__/
 *.py[cod]
 *.egg-info/
 .pytest_cache/
+.coverage
 
 # ---------------------------------------------------------------------------
 # Model weights

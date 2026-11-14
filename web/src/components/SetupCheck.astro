@@ -1,0 +1,289 @@
+---
+/**
+ * The setup check (the reference sites' four-question browser check): one question card
+ * at a time, then the command, a reason per flag, and the caveats. Logic in
+ * src/lib/setupCheck.ts, unit-tested against office_monitor.py's flags.
+ */
+import GlyphField from './GlyphField.astro';
+import Icon from './Icon.astro';
+import { QUESTIONS } from '../lib/setupCheck';
+import { rich } from '../lib/rich';
+
+const logic = [
+  { icon: 'live', title: 'The source first', text: 'Live cameras and files are timed differently and treat the frame edge differently; low-resolution video gets per-person object search.' },
+  { icon: 'chart', title: 'Then what you need', text: 'Entries and exits add door zones; sit-down and stand-up moments add the trained skeleton model.' },
+  { icon: 'check', title: 'Then your trade-off', text: 'Fewer false alarms adds --hands for phones; a slow machine processes fewer frames; the display answer adds a window, blur or a video.' },
+] as const;
+---
+<section class="section check-sec" id="check" aria-labelledby="check-title" data-signature="setup-check" data-sx-surface="light">
+    <div class="section__bg" aria-hidden="true">
+      <GlyphField seed={5} count={6} />
+      <svg preserveAspectRatio="none">
+        <defs><pattern id="check-dots" width="6" height="6" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="0.8" fill="rgb(var(--primary-rgb) / 0.07)" /></pattern></defs>
+        <rect width="100%" height="100%" fill="url(#check-dots)" />
+      </svg>
+    </div>
+    <div class="container">
+      <div class="section-head reveal">
+        <p class="kicker">Stage 2</p>
+        <h2 id="check-title">Build your command</h2>
+        <p class="lead">Four questions about the camera, what you need, your trade-off and what to keep. The answer is the command for stage 3, with a reason for every flag.</p>
+      </div>
+      <noscript><p class="noscript">The check needs JavaScript to build your command. Without it, start from <code>python office_monitor.py --show</code> in stage 3 below.</p></noscript>
+      <form class="check" id="check-form" novalidate>
+        {QUESTIONS.map((q, i) => (
+          <fieldset class="qcard" data-step={i} id={`q-${q.id}`} aria-describedby={`hint-${q.id}`}>
+            <legend class="sr-only">Question {i + 1} of {QUESTIONS.length}: {q.title}</legend>
+            <div class="qcard__head">
+              <p class="qcard__count" aria-hidden="true"><span>{String(i + 1).padStart(2, '0')}</span> of {String(QUESTIONS.length).padStart(2, '0')}</p>
+              <p class="qcard__title" aria-hidden="true">{q.title}</p>
+              <p class="qcard__hint" id={`hint-${q.id}`}>{q.hint}</p>
+            </div>
+            <div class="qcard__opts">
+              {q.options.map((o, k) => (
+                <label class="opt">
+                  <input type="radio" name={q.id} value={o.value} />
+                  <span class="opt__dot" aria-hidden="true"></span>
+                  <span class="opt__text"><strong>{o.label}</strong><span>{o.note}</span></span>
+                </label>
+              ))}
+            </div>
+            <p class="qcard__error" id={`err-${q.id}`} hidden>Pick one answer to continue.</p>
+            <div class="qcard__nav">
+              {i > 0 && <button class="btn-ghost" type="button" data-back>Back</button>}
+              <button class="btn btn-primary" type="button" data-next>{i === QUESTIONS.length - 1 ? 'Show my command' : 'Next question'} <Icon name="arrow" /></button>
+            </div>
+          </fieldset>
+        ))}
+      </form>
+      <ul class="trust" aria-label="About this check">
+        <li><Icon name="browser" /> Runs entirely in your browser</li>
+        <li><Icon name="lock" /> Nothing is stored or sent</li>
+        <li><Icon name="check" /> Flags match office_monitor.py</li>
+      </ul>
+
+      <div class="result" id="result" hidden tabindex="-1" role="region" aria-labelledby="result-title">
+        <div class="result__head">
+          <h3 id="result-title">Your starting command</h3>
+          <button class="btn-ghost" type="button" id="restart">Edit answers</button>
+        </div>
+        <figure class="term">
+          <div class="term__bar"><span class="mono">terminal</span><button class="term__copy" type="button" id="copy-cmd"><Icon name="copy" /> <span>Copy</span></button></div>
+          <pre tabindex="0" role="region" aria-label="Recommended commands"><code id="result-cmd"></code></pre>
+        </figure>
+        <div class="result__cols">
+          <div>
+            <h4>Why each flag</h4>
+            <dl id="result-flags"></dl>
+          </div>
+          <div class="result__caveats">
+            <h4>Worth knowing</h4>
+            <ul id="result-caveats"></ul>
+          </div>
+        </div>
+      </div>
+      <p class="sr-only" id="check-announce" aria-live="polite"></p>
+
+      <details class="logic-more">
+      <summary><span>How the check decides</span><span class="chev" aria-hidden="true"></span></summary>
+      <ol class="logic">
+        {logic.map((l, i) => (
+          <li style={`--i:${i}`}>
+            <span class="logic__n" aria-hidden="true">{i + 1}</span>
+            <h4>{l.title}</h4>
+            <p set:html={rich(l.text)} />
+          </li>
+        ))}
+      </ol>
+      </details>
+    </div>
+  </section>
+
+<style>
+  .noscript { padding: 1rem 1.2rem; border-radius: var(--radius-sm); background: var(--surface); border: 1px solid var(--border); margin-bottom: 1rem; }
+  .check { max-width: 760px; margin-inline: auto; }
+  .qcard { margin: 0 0 1rem; padding: 0; border: 0; border-radius: calc(var(--radius) + 4px); overflow: hidden; background: var(--surface); box-shadow: var(--shadow-lift); }
+  html.js .qcard:not(.is-current) { display: none; }
+  .qcard__head { padding: 1.5rem 1.6rem 1.3rem; background: linear-gradient(135deg, var(--ink), var(--ink-2)); color: #e6f1fa; display: grid; gap: 0.35rem; }
+  .qcard__count { font-family: var(--font-mono); font-size: 0.8125rem; color: #bfdbfe; }
+  .qcard__count span { font-size: 1.75rem; font-weight: 700; color: #fff; margin-right: 0.25rem; }
+  .qcard__title { font-size: clamp(1.25rem, 1.1rem + 0.6vw, 1.5rem); font-weight: 700; color: #fff; }
+  .qcard__hint { font-size: 0.9375rem; color: #c3d9ea; max-width: 60ch; }
+  .qcard__opts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; padding: 1.25rem 1.6rem 0.5rem; }
+  .opt { position: relative; display: grid; grid-template-columns: 32px 1fr; gap: 0.75rem; align-items: center; min-height: 64px; padding: 0.75rem 0.9rem; border-radius: var(--radius-sm); border: 1.5px solid var(--border); background: var(--bg); cursor: pointer; transition: border-color var(--t-state) ease, background-color var(--t-state) ease; }
+  .opt:hover { border-color: var(--control); }
+  .opt input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  .opt:has(input:checked) { border-color: var(--primary); background: color-mix(in srgb, var(--primary) 8%, var(--surface)); }
+  .opt:has(input:focus-visible) { outline: 3px solid var(--primary); outline-offset: 2px; }
+  /* a radio dot, not a letter: one numbering system per page (critique 2026-11-14) */
+  .opt__dot { justify-self: center; width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--control); background: var(--surface); transition: border-color var(--t-state) ease, box-shadow var(--t-state) ease; }
+  .opt:has(input:checked) .opt__dot { border-color: var(--primary); box-shadow: inset 0 0 0 4px var(--surface), inset 0 0 0 10px var(--primary); }
+  .opt__text { display: grid; line-height: 1.3; }
+  .opt__text strong { font-weight: 600; font-size: 0.9375rem; }
+  .opt__text span { font-size: 0.875rem; color: var(--muted); }
+  .qcard__error { margin: 0.75rem 1.6rem 0; padding: 0.55rem 0.8rem; border-radius: 10px; background: color-mix(in srgb, var(--danger) 9%, var(--surface)); color: var(--text); font-weight: 600; font-size: 0.9375rem; }
+  .qcard__nav { display: flex; justify-content: space-between; gap: 0.75rem; padding: 1rem 1.6rem 1.4rem; }
+  .qcard__nav [data-next] { margin-left: auto; }
+  .qcard__nav .btn-ghost { min-height: 48px; }
+  .qcard.is-missing .qcard__opts { animation: nudge 300ms ease; }
+  @keyframes nudge { 30% { transform: translateX(-4px); } 70% { transform: translateX(4px); } }
+  .trust { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.5rem; list-style: none; margin: 1.25rem auto 0; padding: 0; max-width: 760px; }
+  .trust li { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.35rem 0.8rem; border-radius: 999px; background: var(--surface); border: 1px solid var(--border); font-size: 0.875rem; color: var(--text-2); }
+  .trust :global(svg) { width: 16px; height: 16px; color: var(--primary); }
+
+  .result { max-width: 900px; margin: 2rem auto 0; display: grid; gap: 1.25rem; }
+  .result:focus { outline: none; }
+  .result__head { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; justify-content: space-between; }
+  .result__head .btn-ghost { min-height: 44px; }
+  .result__cols { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 1.25rem; }
+  .result h4 { font-size: 1.0625rem; margin-bottom: 0.75rem; }
+  .result__head h3 { font-family: var(--font-display); font-size: clamp(1.5rem, 1.25rem + 0.9vw, 1.875rem); line-height: 1.15; letter-spacing: -0.01em; font-weight: 600; }
+  .result dl { margin: 0; display: grid; gap: 0.75rem; }
+  .result dt code { font-size: 0.875rem; }
+  .result dd { margin: 0.2rem 0 0; color: var(--text-2); font-size: 0.9375rem; }
+  .result__caveats { align-self: start; padding: 1.1rem 1.2rem; border-radius: var(--radius); background: color-mix(in srgb, var(--accent) 9%, var(--surface)); }
+  .result__caveats h4 { color: var(--accent-text); }
+  .result__caveats ul { margin: 0; padding-left: 1.1rem; display: grid; gap: 0.5rem; color: var(--text-2); font-size: 0.9375rem; }
+
+  .logic { list-style: none; margin: 0 auto; padding: 0; max-width: 980px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.5rem; position: relative; }
+  .logic::before { content: ''; position: absolute; left: 22px; right: calc((100% - 3rem) / 3 - 22px); top: 21px; height: 4px; border-radius: 4px; background: color-mix(in srgb, var(--primary) 30%, transparent); }
+  .logic li { position: relative; display: grid; gap: 0.45rem; align-content: start; }
+  .logic__n { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--surface); border: 2px solid var(--primary); color: var(--primary); font-family: var(--font-mono); font-weight: 600; }
+  .logic h4 { font-size: 1.0625rem; margin: 0.35rem 0 0; }
+  .logic-more { max-width: 980px; margin: clamp(2rem, 1.5rem + 2vw, 3rem) auto 0; border-top: 1px solid var(--border); }
+  .logic-more summary { display: flex; align-items: center; justify-content: center; gap: 0.6rem; min-height: 56px; cursor: pointer; list-style: none; font-weight: 700; color: var(--primary-dark); }
+  .logic-more summary::-webkit-details-marker { display: none; }
+  .logic-more .chev { width: 8px; height: 8px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); transition: transform var(--t-state) var(--ease-out-expo); }
+  .logic-more[open] .chev { transform: rotate(-135deg); }
+  .logic-more[open] .logic { margin-top: 1rem; }
+  .logic p { color: var(--text-2); font-size: 0.9375rem; }
+  /* result nodes are created by the script, so these rules must be global */
+  :global(#result-flags) { margin: 0; display: grid; gap: 0.75rem; }
+  :global(#result-flags dt code) { font-size: 0.875rem; }
+  :global(#result-flags dd) { margin: 0.2rem 0 0; color: var(--text-2); font-size: 0.9375rem; }
+  :global(#result-caveats) { margin: 0; padding-left: 1.1rem; display: grid; gap: 0.5rem; color: var(--text-2); font-size: 0.9375rem; }
+
+  @media (max-width: 760px) {
+    .qcard__opts { grid-template-columns: 1fr; padding-inline: 1.1rem; }
+    .qcard__head, .qcard__nav { padding-inline: 1.1rem; }
+    .result__cols, .logic { grid-template-columns: 1fr; }
+    .logic::before { display: none; }
+  }
+</style>
+
+<script>
+  import { recommend, QUESTIONS, type Answers } from '../lib/setupCheck';
+
+  const form = document.getElementById('check-form') as HTMLFormElement;
+  const cards = [...form.querySelectorAll<HTMLFieldSetElement>('.qcard')];
+  const result = document.getElementById('result')!;
+  const announce = document.getElementById('check-announce')!;
+  let step = 0;
+
+  const show = (i: number, focus = true) => {
+    step = i;
+    cards.forEach((c, k) => c.classList.toggle('is-current', k === i));
+    if (focus) (cards[i].querySelector<HTMLInputElement>('input:checked') ?? cards[i].querySelector<HTMLInputElement>('input'))?.focus();
+    announce.textContent = `Question ${i + 1} of ${cards.length}: ${QUESTIONS[i].title}`;
+  };
+  const answer = (i: number) => (form.elements.namedItem(QUESTIONS[i].id) as RadioNodeList).value;
+
+  // a sentence with its --flags set as code, so they read as something to type (and the body
+  // font never joins the two hyphens into a dash)
+  const withFlags = (tag: string, value: string) => {
+    const el = document.createElement(tag);
+    for (const part of value.split(/(--[a-z][\w-]*)/g)) {
+      if (!part) continue;
+      if (part.startsWith('--')) { const c = document.createElement('code'); c.textContent = part; el.append(c); }
+      else el.append(document.createTextNode(part));
+    }
+    return el;
+  };
+  const text = (tag: string, value: string, cls?: string) => {
+    const el = document.createElement(tag);
+    el.textContent = value;
+    if (cls) el.className = cls;
+    return el;
+  };
+
+  const finish = (focusResult = true) => {
+    const a = Object.fromEntries(QUESTIONS.map((q, i) => [q.id, answer(i)])) as Answers;
+    const r = recommend(a);
+    const code = document.getElementById('result-cmd')!;
+    code.replaceChildren();
+    for (const s of r.steps) {
+      code.append(text('span', `# ${s.comment}\n`, 'c'));
+      const line = document.createElement('span');
+      line.append(text('span', '$ ', 'ps'), document.createTextNode(`${s.cmd}\n`));
+      code.append(line);
+    }
+    const dl = document.getElementById('result-flags')!;
+    dl.replaceChildren();
+    for (const f of r.flags) {
+      const dt = document.createElement('dt');
+      dt.append(text('code', f.flag));
+      dl.append(dt, withFlags('dd', f.why));
+    }
+    const ul = document.getElementById('result-caveats')!;
+    ul.replaceChildren(...r.caveats.map((c) => withFlags('li', c)));
+    (document.getElementById('copy-cmd') as HTMLButtonElement).dataset.copy = r.steps.map((s) => s.cmd).join('\n');
+    result.hidden = false;
+    (document.querySelector('.check-sec .trust') as HTMLElement).hidden = true;
+    cards.forEach((c) => c.classList.remove('is-current'));
+    form.hidden = true;
+    if (focusResult) result.focus();
+    announce.textContent = `Your command is ready: ${r.steps.at(-2)!.cmd}`;
+    // keep the answers in the URL (refresh, share) and hand the command to stage 3
+    history.replaceState(null, '', `#check=${QUESTIONS.map((_, i) => answer(i)).join(',')}`);
+    (window as unknown as { setupCheckResult?: unknown }).setupCheckResult = r;
+    document.dispatchEvent(new CustomEvent('setupcheck:result', { detail: r }));
+  };
+
+  form.addEventListener('click', (e) => {
+    const target = e.target as HTMLElement;
+    if (target.closest('[data-back]')) { show(Math.max(0, step - 1)); return; }
+    if (!target.closest('[data-next]')) return;
+    const err = cards[step].querySelector<HTMLElement>('.qcard__error')!;
+    if (!answer(step)) {
+      err.hidden = false;
+      cards[step].setAttribute('aria-describedby', `${cards[step].id.replace(/^q-/, 'hint-')} ${err.id}`);
+      cards[step].classList.remove('is-missing');
+      void cards[step].offsetWidth;
+      cards[step].classList.add('is-missing');
+      announce.textContent = 'Pick one answer to continue.';
+      cards[step].querySelector<HTMLInputElement>('input')?.focus();
+      return;
+    }
+    err.hidden = true;
+    cards[step].setAttribute('aria-describedby', cards[step].id.replace(/^q-/, 'hint-'));
+    if (step < cards.length - 1) show(step + 1); else finish();
+  });
+  form.addEventListener('submit', (e) => e.preventDefault());
+  // "Edit answers" goes back to question 1 with every answer kept
+  document.getElementById('restart')!.addEventListener('click', () => {
+    form.hidden = false;
+    result.hidden = true;
+    (document.querySelector('.check-sec .trust') as HTMLElement).hidden = false;
+    show(0);
+  });
+  document.getElementById('copy-cmd')!.addEventListener('click', async (e) => {
+    const btn = e.currentTarget as HTMLButtonElement;
+    const label = btn.querySelector('span')!;
+    try { await navigator.clipboard.writeText(btn.dataset.copy ?? ''); label.textContent = 'Copied'; announce.textContent = 'Copied to the clipboard.'; }
+    catch { label.textContent = 'Select and copy'; }
+    setTimeout(() => { label.textContent = 'Copy'; }, 2000);
+  });
+  // restore answers from the URL: #check=webcam,doors,precision,show-blur
+  const saved = /^#check=([\w,-]+)$/.exec(location.hash)?.[1]?.split(',');
+  const valid = saved?.length === QUESTIONS.length && QUESTIONS.every((q, i) => q.options.some((o) => o.value === saved[i]));
+  if (valid) {
+    QUESTIONS.forEach((q, i) => {
+      const input = form.querySelector<HTMLInputElement>(`input[name="${q.id}"][value="${saved![i]}"]`);
+      if (input) input.checked = true;
+    });
+    finish(false);
+    document.getElementById('check')?.scrollIntoView();
+  } else {
+    show(0, false);
+  }
+</script>

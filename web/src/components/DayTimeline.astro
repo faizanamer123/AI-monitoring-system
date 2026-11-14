@@ -1,0 +1,204 @@
+---
+/**
+ * Home signature: what it saw vs what it keeps, in plain words (the user asked for no
+ * technical language on the home page). Left: what the camera sees, one photo card edge to edge
+ * (a generated photo with the monitor's box drawn over it, or the desk motif). Right: the
+ * morning as the printed list it keeps, then the same list drawn as a day. What is never kept
+ * is the Privacy section's job (user, 2026-11-14: clean, minimal, attractive). Every value is
+ * an example, labelled as one; the lines are the key rows events.db would hold for this morning.
+ */
+import GlyphField from './GlyphField.astro';
+import { Image } from 'astro:assets';
+import HudBox from './HudBox.astro';
+import Logo from './Logo.astro';
+import Icon from './Icon.astro';
+import Motif from './Motif.astro';
+import { photo, SLOTS } from '../data/photos';
+
+const shot = photo('computer-work');
+const slot = SLOTS['computer-work'];
+// the monitor-style box, placed on the person in the rendered photo (image pixels, 1536×1024)
+const BOX = { x: 540, y: 175, w: 605, h: 845, label: 'P3 sitting | working' };
+
+// an example run that started at 08:57:00 on camera0, times in seconds from the start
+const RUN = { session: '20261113-085700', source: 'camera0', person: 3, startClock: [8, 57] as const };
+const clock = (t: number) => {
+  const m = RUN.startClock[0] * 60 + RUN.startClock[1] + Math.floor(t / 60);
+  return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+};
+
+// the same morning in plain words, in time order (enter = "appeared" + "enter" rows)
+const plain: [start: number, end: number | null, what: string][] = [
+  [71.6, null, 'Came in at the door'],
+  [121.3, null, 'Sat down'],
+  [121.3, 4512.4, 'Sitting'],
+  [140.5, 2938.2, 'Working at a computer'],
+  [2995.0, 3478.6, 'On a phone call'],
+  [3501.3, 4466.0, 'Working at a computer'],
+  [4512.4, null, 'Stood up'],
+  [4575.9, null, 'Left at the door'],
+];
+const length = (s: number) => (s < 90 ? `${Math.round(s)} s` : s < 3600 ? `${Math.round(s / 60)} min` : `${Math.floor(s / 3600)} h ${Math.round((s % 3600) / 60)} min`);
+
+---
+<section class="section day" id="log" aria-labelledby="day-title" data-signature="morning" data-sx-surface="light">
+  <div class="section__bg" aria-hidden="true">
+    <GlyphField seed={1} count={6} />
+    <svg preserveAspectRatio="none">
+      <defs>
+        <pattern id="day-dots" width="6" height="6" patternUnits="userSpaceOnUse">
+          <circle cx="1" cy="1" r="0.8" fill="rgb(var(--primary-rgb) / 0.08)" />
+        </pattern>
+      </defs>
+      <rect width="100%" height="100%" fill="url(#day-dots)" />
+    </svg>
+  </div>
+  <div class="container">
+    <div class="section-head reveal">
+      <h2 id="day-title">It writes down what happened, <span class="hl">not what it saw</span></h2>
+      <p class="lead">
+        The camera’s picture is looked at, then thrown away. All that is kept is a short list of what happened.
+        Here is one person’s morning at a desk.
+      </p>
+    </div>
+
+    <div class="flow">
+      <figure class="frame reveal">
+        <div class="frame__media">
+          {shot ? (
+            <>
+              <Image src={shot} alt={slot.alt} widths={[560, 840, 1200]} sizes="(max-width: 960px) 100vw, 470px" format="webp" quality={80} loading="lazy" />
+              <svg class="frame__hud" viewBox="0 0 1536 1024" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+                <HudBox {...BOX} tone="sitting" s={2.6} />
+              </svg>
+              <span class="photo-credit">Generated illustration</span>
+            </>
+          ) : (
+            <Motif name="desk" animate={false} crop />
+          )}
+        </div>
+        <figcaption class="frame__cap">
+          <span class="frame__title"><Icon name="frameOff" /> What the camera sees</span>
+          <span class="frame__gone">Looked at, then thrown away. Never saved.</span>
+        </figcaption>
+      </figure>
+
+      <div class="flow__arrow" aria-hidden="true">
+        <span><Icon name="arrow" /></span>
+      </div>
+
+      <div class="log-wrap reveal" style="--i:1">
+      <div class="log">
+        <div class="log__head">
+          <span class="log__brand" aria-hidden="true"><Logo variant="mark" /></span>
+          <h3 id="log-title">What it keeps</h3>
+          <p class="log__run">Person P3 · a number, not a name</p>
+        </div>
+        <div class="log__scroll" tabindex="0" role="region" aria-labelledby="log-title">
+          <table class="rows" aria-labelledby="log-title">
+            <thead>
+              <tr><th scope="col">Time</th><th scope="col">What happened</th><th scope="col" class="num">How long</th></tr>
+            </thead>
+            <tbody>
+              {plain.map(([start, end, what], i) => (
+                <tr style={`--i:${i}`} class={end === null ? 'is-moment' : ''}>
+                  <td class="num-l">{end === null || clock(start) === clock(end) ? clock(start) : `${clock(start)}–${clock(end)}`}</td>
+                  <td>{what}</td>
+                  <td class="num">{end === null ? '–' : length(end - start)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p class="log__note">An example morning. Saved on your computer as a simple table that opens in a spreadsheet.</p>
+
+      </div>
+      </div>
+    </div>
+
+  </div>
+</section>
+
+<style>
+  .flow { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1.1fr); gap: 1.25rem; align-items: center; }
+
+  /* what the camera sees: one card, the photo at its own shape with the monitor's box on the
+     person, two chips and the illustration note in a short dark foot */
+  .frame { align-self: center; margin: 0; overflow: hidden; border-radius: var(--radius-xl); background: linear-gradient(160deg, var(--ink), var(--ink-2)); box-shadow: var(--shadow-lift); }
+  .frame__media { position: relative; aspect-ratio: 3 / 2; background: #0e182b; overflow: hidden; }
+  .frame__media :global(img) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .frame__media :global(svg.motif) { width: 100%; height: 100%; }
+  .frame__hud { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .frame__cap { display: grid; gap: 0.2rem; padding: 1rem 1.2rem 1.1rem; }
+  .frame__title { display: inline-flex; align-items: center; gap: 0.45rem; font-weight: 700; color: #fff; }
+  .frame__title :global(svg) { width: 17px; height: 17px; color: var(--ink-accent); }
+  .frame__gone { font-size: 0.9375rem; color: var(--on-ink-2); }
+
+  /* the join between the two cards (reference sites' before/after seam): dashed where the picture
+     is dropped, solid where the list goes on, an amber disc and a dark label in the middle */
+  .flow__arrow { position: relative; display: grid; justify-items: center; align-content: center; width: 5.5rem; }
+  .flow__arrow::before {
+    content: ''; position: absolute; left: -1.25rem; right: -1.25rem; top: 50%; height: 3px; margin-top: -1.9rem; z-index: -1;
+    background: linear-gradient(90deg, transparent 50%, var(--ink-accent) 50%), repeating-linear-gradient(90deg, rgb(var(--primary-rgb) / 0.35) 0 8px, transparent 8px 15px);
+  }
+  .flow__arrow span {
+    display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; background: var(--primary); color: #fff;
+    box-shadow: 0 0 0 6px rgb(var(--primary-rgb) / 0.12);
+  }
+  .flow__arrow span :global(svg) { width: 22px; height: 22px; stroke-width: 2.2; }
+  @media (prefers-reduced-motion: no-preference) {
+    :global(.js-fade) .flow__arrow span { transform: scale(0.6); opacity: 0; transition: transform 600ms var(--ease) 350ms, opacity 400ms ease 350ms; }
+    :global(.js-fade) .flow:has(.log-wrap:global(.is-in)) .flow__arrow span { transform: none; opacity: 1; }
+  }
+
+  /* what it keeps: a printed receipt (white paper, torn edges, printed rows), set against the dark
+     camera card: the picture goes in, a paper list comes out (user, 2026-11-14: unique visuals) */
+  .log-wrap { min-width: 0; align-self: start; filter: drop-shadow(0 22px 30px rgb(var(--ink-rgb) / 0.18)) drop-shadow(0 2px 3px rgb(var(--ink-rgb) / 0.08)); }
+  .log {
+    --tear: 9px;
+    display: grid; gap: 0.9rem; min-width: 0; padding: calc(var(--tear) + 1.1rem) clamp(1.1rem, 0.9rem + 1vw, 1.6rem) calc(var(--tear) + 1rem);
+    background: #fff; color: var(--text);
+    -webkit-mask: conic-gradient(from 135deg at top, #0000, #000 1deg 89deg, #0000 90deg) top / 16px var(--tear) repeat-x,
+      linear-gradient(#000 0 0) center / 100% calc(100% - 2 * var(--tear)) no-repeat,
+      conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / 16px var(--tear) repeat-x;
+    mask: conic-gradient(from 135deg at top, #0000, #000 1deg 89deg, #0000 90deg) top / 16px var(--tear) repeat-x,
+      linear-gradient(#000 0 0) center / 100% calc(100% - 2 * var(--tear)) no-repeat,
+      conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / 16px var(--tear) repeat-x;
+  }
+  .log__head { display: grid; justify-items: center; gap: 0.25rem; text-align: center; padding-bottom: 0.9rem; border-bottom: 2px dashed #c9d4de; }
+  .log__brand { color: var(--ink); }
+  .log__brand :global(.mark) { width: 28px; height: 28px; --mark-accent: var(--accent); }
+  .log__head h3 { font-family: var(--font-display); font-size: 1.375rem; font-weight: 600; color: var(--text); }
+  .log__run { font-family: var(--font-mono); font-size: 0.75rem; letter-spacing: 0.02em; color: var(--muted); }
+  .log__scroll { overflow-x: auto; }
+  .log__scroll:focus-visible { outline-offset: 2px; }
+  .rows { width: 100%; border-collapse: collapse; font-size: 0.9375rem; }
+  .rows th, .rows td { padding: 0.42rem 0.4rem; text-align: left; }
+  .rows td.num-l { white-space: nowrap; font-family: var(--font-mono); font-size: 0.8438rem; color: var(--text-2); }
+  .rows tr.is-moment td:nth-child(2) { color: var(--accent); font-weight: 700; }
+  .rows tr.is-moment td:nth-child(2)::before { content: '▸ '; color: var(--amber); }
+  .rows th { font-family: var(--font-mono); font-size: 0.75rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); padding-block: 0 0.5rem; border-bottom: 1px solid #dfe6ec; }
+  .rows td { color: var(--text); border-bottom: 1px dotted #d3dce4; }
+  .rows tbody tr:last-child td { border-bottom: 0; }
+  .rows .num { text-align: right; white-space: nowrap; }
+  .rows td.num { font-family: var(--font-mono); font-size: 0.8438rem; color: var(--text-2); }
+  .rows .swatch { width: 9px; height: 9px; border-radius: 2px; margin-right: 0.5rem; vertical-align: 0; }
+  .rows .swatch:not([class*='c-']) { display: none; }
+  .kind { display: inline-block; min-width: 4.6rem; color: var(--on-ink-2); }
+  .k-change .kind, .k-change td:nth-child(2) { color: #fbbf24; }
+  .k-appeared .kind, .k-left .kind { color: var(--ink-accent); }
+  .log__note { font-size: 0.8125rem; color: var(--muted); }
+  @media (prefers-reduced-motion: no-preference) {
+    :global(.js-fade) .log-wrap:not(.is-in) .rows tbody tr { opacity: 0; transform: translateY(6px); }
+    .rows tbody tr { transition: opacity 420ms ease, transform 520ms var(--ease-out-expo); transition-delay: calc(250ms + var(--i) * 70ms); }
+  }
+
+
+  @media (max-width: 960px) {
+    .flow { grid-template-columns: minmax(0, 1fr); }
+    .flow__arrow { grid-auto-flow: column; align-items: center; justify-content: center; gap: 0.75rem; width: auto; padding-block: 0.5rem; }
+    .flow__arrow::before { left: 50%; right: auto; top: -1.25rem; bottom: -1.25rem; width: 3px; height: auto; margin: 0 0 0 -1.5px;
+      background: linear-gradient(180deg, transparent 50%, var(--ink-accent) 50%), repeating-linear-gradient(180deg, rgb(var(--primary-rgb) / 0.35) 0 8px, transparent 8px 15px); }
+    .flow__arrow span { rotate: 90deg; }
+  }
+</style>

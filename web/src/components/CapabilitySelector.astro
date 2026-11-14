@@ -1,0 +1,46 @@
+---
+/**
+ * Landing: the six capabilities, shown once (critique and benchmark, 2026-11-14: the room tour
+ * and a second list of six detail cards said the same thing twice and took 42 % of the page).
+ * The room tour is the whole explanation, like the reference UKV page's diagram plus one card:
+ * each capability acts itself out in the drawn room, and its card carries the status, one
+ * sentence, an example line of the list and the score; limits and technical detail sit behind
+ * the card's disclosure. The shared facts are stated once, in the lead.
+ * Without JavaScript all six cards show, stacked.
+ */
+import { getCollection } from 'astro:content';
+import RoomTour from './RoomTour.astro';
+
+const caps = (await getCollection('capabilities')).sort((a, b) => a.data.order - b.data.order);
+const tested = caps.filter((c) => c.data.scored !== 'not-scored').length;
+---
+<section class="section section--seam caps" id="capabilities" aria-labelledby="caps-title" data-sx-surface="light">
+  <div class="section__bg" aria-hidden="true">
+    <svg preserveAspectRatio="none">
+      <defs>
+        <pattern id="caps-grid" width="20" height="20" patternUnits="userSpaceOnUse">
+          <path d="M20 0H0V20" fill="none" stroke="rgb(var(--primary-rgb) / 0.05)" stroke-width="0.6" />
+        </pattern>
+      </defs>
+      <rect width="100%" height="100%" fill="url(#caps-grid)" />
+    </svg>
+  </div>
+  <div class="container">
+    <div class="caps__head">
+      <h2 id="caps-title" class="reveal">Six things it tells apart</h2>
+      <p class="lead reveal">
+        Each has its own simple rule and its own limits. {tested} of the {caps.length} have been tested on labelled
+        video; the rest have not been tested yet.
+      </p>
+    </div>
+    <RoomTour caps={caps} />
+  </div>
+</section>
+
+<style>
+  .caps__head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1rem 3rem; align-items: end; margin-bottom: clamp(1.75rem, 1.4rem + 1.5vw, 2.5rem); }
+  .caps__head .lead { max-width: 46ch; }
+  @media (max-width: 960px) {
+    .caps__head { grid-template-columns: 1fr; }
+  }
+</style>

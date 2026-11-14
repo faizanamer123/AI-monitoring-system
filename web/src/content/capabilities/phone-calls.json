@@ -1,0 +1,88 @@
+{
+  "order": 5,
+  "short": "Phone calls",
+  "title": "On a phone call",
+  "tagline": "A phone at the head with a wrist raised to it. Strict on purpose: most calls are missed.",
+  "status": "default",
+  "scored": "scored",
+  "evidence": "call",
+  "motif": "call",
+  "seo": {
+    "title": "Phone call detection · Roomlog",
+    "description": "How the monitor decides someone is on a call: a phone at the head and a raised wrist. Why the rule was tightened, and why most calls are now missed."
+  },
+  "hero": {
+    "h1": "On a phone call",
+    "accent": "strict, so most calls are missed",
+    "lead": "A call needs a phone within 0.4 torso lengths of the head and a wrist raised to within 0.6 of it. The first, looser rule called a phone held in front of the chest a call. Tightening it removed nearly all of the false alarms on MEVA, and now most real calls are missed."
+  },
+  "intro": "A hand at the head proves nothing: people scratch their heads, rest their chins and adjust their glasses. Without a visible phone the monitor does not guess. That caution, and phones hidden by the hand holding them, are why it misses so many calls.",
+  "uses": [
+    "The phones the object finder spots, searched about three times a second and each remembered for 2 seconds.",
+    "The head, placed from whichever of the nose, eyes and ears are visible.",
+    "Both wrists, to see whether one is raised to the head.",
+    "With the optional hand check: a detected hand touching the phone at the head, as well as the wrist."
+  ],
+  "stops": [
+    "Most calls are missed: on MEVA the strict rule found only a small share of the 40 labelled calls.",
+    "A phone held to the ear is often hidden by the hand or the head, especially from behind or in low-resolution video.",
+    "More than half of the calls it reports on MEVA are still false alarms, and 40 labelled calls is a small sample.",
+    "A call on a headset or speakerphone shows no phone at the head, so it is never detected.",
+    "The call score was measured before the hand check existed, searching around each person. What the hand check does to calls alone has not been measured."
+  ],
+  "steps": [
+    {
+      "title": "A phone at the head",
+      "text": "The phone's centre must be within 0.4 torso lengths of the head. It was 0.7 until the rule was tightened, and that distance also caught phones held in front of the chest."
+    },
+    {
+      "title": "A wrist raised to it",
+      "text": "At the same time a wrist must be within 0.6 torso lengths of the head. Either test alone left far more false alarms on MEVA than the two together."
+    },
+    {
+      "title": "Calls come first",
+      "text": "A phone that passes both tests makes the activity on_call, even if the person is also seated at a computer. A phone that fails them is checked as phone use instead."
+    },
+    {
+      "title": "No phone, no call",
+      "text": "A hand at the head with no phone in sight is never called a call. A phone pressed to the ear and hidden by the hand is therefore missed rather than guessed."
+    },
+    {
+      "title": "Vote over 1.5 s",
+      "text": "The label is voted over 1.5 s, so one frame where the phone vanishes does not end a call. A gap longer than 3 s ends it: activities are held through 3 s, posture through 10 s."
+    }
+  ],
+  "evidenceNote": "Scored on the same 60 MEVA clips, which hold 40 labelled calls, searching for phones around each person. A reported call counted as right if it overlapped a labelled one. The first bar is the looser rule, the second the rule in use now. More reports are right and far fewer calls are found: it now reports few calls, and more than half of those are still wrong.",
+  "commands": [
+    {
+      "comment": "720p webcam: phones are searched in the whole frame",
+      "cmd": "python office_monitor.py --show"
+    },
+    {
+      "comment": "Low-resolution video: search each person's crop",
+      "cmd": "python office_monitor.py --video clip.mp4 --objects person --show"
+    },
+    {
+      "comment": "Opt-in: also require a detected hand at the head",
+      "cmd": "python office_monitor.py --video clip.mp4 --objects person --hands --show"
+    }
+  ],
+  "related": [
+    "phone-use",
+    "computer-work"
+  ],
+  "faq": [
+    {
+      "q": "Why are so many calls missed?",
+      "a": "Two reasons. The rule needs a visible phone at the head and a raised wrist, and a phone pressed to the ear is often covered by the hand or the head. And the rule was tightened on purpose: the looser version called most people using a phone on a call, with hundreds of false alarms on MEVA."
+    },
+    {
+      "q": "Will it catch a call on a headset?",
+      "a": "No. The rule needs a phone near the head, so a call on a headset or speakerphone is never detected. A seated person on such a call next to a computer is logged as working."
+    },
+    {
+      "q": "Does --hands help with calls?",
+      "a": "It makes them stricter still: with --hands, the raised hand must also be a detected hand touching the phone. Its effect on calls has not been scored on its own; the MEVA comparison of --hands was reported for phone use."
+    }
+  ]
+}

@@ -1,0 +1,120 @@
+---
+/**
+ * The reference sites' closing band (meine-kinderversicherungen "Der erste Schritt dauert zwei
+ * Minuten"): the heading on the left, the ways in as full-colour action tiles on the right,
+ * each one link with a glass icon tile and a white arrow disc; a soft wash and two slowly
+ * breathing rings behind. light = ice band (home, before the FAQ); dark = ink band (subpages).
+ * Tile colour by role: the primary way is the green CTA, the second is the trust blue (light)
+ * or glass (dark).
+ */
+import Icon from './Icon.astro';
+
+interface Option {
+  icon: 'check' | 'terminal' | 'chart' | 'github' | 'file' | 'live';
+  title: string;
+  text: string;
+  href: string;
+  primary?: boolean;
+}
+interface Props { kicker?: string; title: string; lead?: string; note?: string; options: Option[]; tone?: 'dark' | 'light'; id?: string }
+const { kicker, title, lead, note, options, tone = 'dark', id = 'next' } = Astro.props;
+---
+<section class:list={['section cta-band', tone === 'dark' ? 'section--ink on-ink' : 'cta-band--light']} id={id} aria-labelledby={`${id}-title`} data-sx-surface={tone}>
+  <div class="section__bg" aria-hidden="true">
+    <svg preserveAspectRatio="none" class="cta-band__dots">
+      <defs>
+        <pattern id={`${id}-dots`} width="26" height="26" patternUnits="userSpaceOnUse">
+          <circle cx="2" cy="2" r="1.2" fill={tone === 'dark' ? 'rgb(255 255 255 / 0.09)' : 'rgb(var(--primary-rgb) / 0.12)'} />
+        </pattern>
+      </defs>
+      <rect width="100%" height="100%" fill={`url(#${id}-dots)`} />
+    </svg>
+    <span class="cta-band__wash"></span>
+    <svg class="cta-band__rings" viewBox="0 0 660 660" preserveAspectRatio="xMidYMid meet">
+      <circle cx="330" cy="330" r="250" />
+      <circle cx="330" cy="330" r="318" />
+    </svg>
+  </div>
+  <div class="container cta-band__grid">
+    <div class="cta-band__text reveal">
+      <h2 id={`${id}-title`}>{title}</h2>
+      {lead && <p class="lead">{lead}</p>}
+    </div>
+    <ul class="ways" role="list">
+      {options.map((o, i) => (
+        <li class="reveal" style={`--i:${i + 1}`}>
+          <a class:list={['way', o.primary ? 'way--primary' : 'way--second']} href={o.href} rel={o.href.startsWith('http') ? 'noopener' : undefined}>
+            <span class="way__icon" aria-hidden="true"><Icon name={o.icon} size={24} /></span>
+            <span class="way__txt"><strong>{o.title}</strong><span>{o.text}</span></span>
+            <span class="way__arrow" aria-hidden="true"><Icon name="arrow" size={18} /></span>
+          </a>
+        </li>
+      ))}
+    </ul>
+  </div>
+</section>
+
+<style>
+  .cta-band--light { background: var(--primary-tint); }
+  .cta-band__wash {
+    position: absolute; inset: 0 0 0 auto; width: 62%;
+    background: radial-gradient(ellipse at 80% 50%, color-mix(in srgb, var(--ink-accent) 55%, transparent) 0%, transparent 70%);
+  }
+  .section--ink .cta-band__wash { background: radial-gradient(ellipse at 80% 50%, rgb(var(--primary-rgb) / 0.5) 0%, transparent 70%); }
+  .cta-band__rings { position: absolute; inset: auto; -webkit-mask-image: linear-gradient(180deg, #000 60%, transparent); mask-image: linear-gradient(180deg, #000 60%, transparent); right: max(-12%, calc(50% - 760px)); top: 50%; width: min(780px, 72vw); height: auto; transform: translateY(-50%); overflow: visible; }
+  .cta-band__rings circle { fill: none; stroke-width: 1.4; stroke: rgb(var(--ink-rgb) / 0.13); transform-box: view-box; transform-origin: 330px 330px; }
+  .cta-band__rings circle + circle { stroke: rgb(var(--ink-rgb) / 0.08); }
+  .section--ink .cta-band__rings circle { stroke: rgb(156 201 236 / 0.18); }
+  .section--ink .cta-band__rings circle + circle { stroke: rgb(156 201 236 / 0.1); }
+
+  .cta-band__grid { display: grid; gap: clamp(2rem, 4vw, 4rem); align-items: center; }
+  .cta-band__text { display: grid; gap: 1rem; justify-items: start; }
+  .cta-band__text h2 { max-width: 16ch; }
+  .cta-band__text .lead { max-width: 44ch; }
+  .cta-band__note { font-size: 0.875rem; color: var(--muted); max-width: 52ch; }
+  .section--ink .cta-band__note { color: var(--on-ink-2); }
+
+  .ways { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.875rem; }
+  .way {
+    display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 1.125rem;
+    min-height: 104px; padding: 1.25rem 1.375rem; border-radius: var(--radius-xl); color: #fff; text-decoration: none;
+    box-shadow: 0 18px 36px -14px rgb(var(--ink-rgb) / 0.35);
+    transition: transform 300ms var(--ease-out-expo), box-shadow 300ms ease, background-color 200ms ease;
+  }
+  .way:hover { color: #fff; transform: translateY(-3px); box-shadow: 0 26px 44px -16px rgb(var(--ink-rgb) / 0.45); }
+  .way:active { transform: translateY(1px); }
+  .way--primary { background: var(--cta); }
+  .way--primary:hover { background: #0f6b40; }
+  .way--second { background: var(--primary); }
+  .way--second:hover { background: var(--primary-dark); }
+  .section--ink .way--second { background: rgb(156 201 236 / 0.12); border: 1px solid rgb(156 201 236 / 0.42); box-shadow: none; }
+  .section--ink .way--second:hover { background: rgb(156 201 236 / 0.2); }
+  .section--ink .way:focus-visible { outline-color: var(--ink-accent); }
+  .way__icon { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 18px; background: rgb(255 255 255 / 0.16); border: 1px solid rgb(255 255 255 / 0.26); }
+  .way__txt { display: grid; gap: 0.15rem; }
+  .way__txt strong { font-size: 1.25rem; font-weight: 800; letter-spacing: -0.02em; line-height: 1.25; }
+  .way__txt span { font-size: 0.9375rem; line-height: 1.5; color: rgb(255 255 255 / 0.92); }
+  .way__arrow { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: #fff; color: var(--primary); transition: transform 300ms var(--ease-out-expo); }
+  .way--primary .way__arrow { color: var(--cta); }
+  .section--ink .way--second .way__arrow { color: var(--ink-2); }
+  .way:hover .way__arrow { transform: translateX(3px); }
+
+  @media (min-width: 960px) {
+    .cta-band__grid { grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); }
+  }
+  @media (max-width: 520px) {
+    .way { gap: 0.85rem; padding: 1rem; min-height: 92px; border-radius: var(--radius-lg); }
+    .way__icon { width: 46px; height: 46px; border-radius: var(--radius-sm); }
+    .way__txt strong { font-size: 1.0625rem; }
+    .way__arrow { width: 34px; height: 34px; }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .cta-band__rings circle { animation: ring-breathe 5s ease-in-out 1; }
+    .cta-band__rings circle + circle { animation-delay: -3.5s; }
+  }
+  @keyframes ring-breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.08); } }
+  @media (prefers-reduced-motion: reduce) {
+    .way, .way__arrow { transition: none; }
+    .way:hover, .way:hover .way__arrow { transform: none; }
+  }
+</style>

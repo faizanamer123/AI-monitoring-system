@@ -1,0 +1,105 @@
+---
+/**
+ * The dashboard band: a real screenshot of /dashboard/ on its simulated sample data, on ink.
+ * Regenerate src/assets/dashboard-sample.webp after a dashboard change (see the brand-assets
+ * skill): 1280 px wide at 2x, site header hidden, cropped below the first row of panels.
+ */
+import { Image } from 'astro:assets';
+import Icon from './Icon.astro';
+import shot from '../assets/dashboard-sample.webp';
+import shotMobile from '../assets/dashboard-sample-mobile.webp';
+import { url } from '../lib/url';
+---
+<section class="section section--ink on-ink teaser" id="dashboard" aria-labelledby="dash-title" data-sx-surface="dark">
+  <div class="section__bg" aria-hidden="true"><span class="teaser__glow"></span><span class="teaser__dots"></span></div>
+  <div class="container">
+    <div class="teaser__top">
+      <div class="section-head reveal">
+        <h2 id="dash-title">Each run, on one screen</h2>
+        <p class="lead">
+          It turns the list into a short summary first: when the room was busiest, how long people stayed, and where
+          the time went. Below that come charts of the day and every event.
+        </p>
+        <div class="teaser__ctas">
+          <a class="btn btn-cta" href={url('dashboard/?sample')}>Explore with sample data <Icon name="arrow" /></a>
+        </div>
+      </div>
+      <ul class="ways">
+        <li class="reveal" style="--i:1"><Icon name="live" /><span><strong>Watch it live.</strong> The dashboard updates while the monitor is running.</span></li>
+        <li class="reveal" style="--i:2"><Icon name="file" /><span><strong>Or open a saved run.</strong> The file is read in your browser and never uploaded.</span></li>
+        <li class="reveal" style="--i:3"><Icon name="table" /><span><strong>Every chart has a table.</strong> Filter by camera, and read every number as well as see it.</span></li>
+      </ul>
+    </div>
+
+    <figure class="window reveal" style="--i:2">
+      <div class="window__bar" aria-hidden="true"><span></span><span></span><span></span><em>dashboard · sample data</em></div>
+      <div class="window__shot">
+        <Image
+          src={shot}
+          widths={[640, 960, 1280, 1800]}
+          sizes="(max-width: 1240px) calc(100vw - 2rem), 1180px"
+          format="webp"
+          quality={88}
+          loading="lazy"
+          class="shot-d"
+          alt="The dashboard on simulated sample data: a two-sentence summary, a timeline of people in view per camera, five key figures, people in view over time with entries and exits, and a feed of the latest moments."
+        />
+        <Image
+          src={shotMobile}
+          widths={[420, 640, 900]}
+          sizes="calc(100vw - 2rem)"
+          format="webp"
+          quality={86}
+          loading="lazy"
+          class="shot-m"
+          alt="The top of the dashboard on simulated sample data: the summary sentence, the timeline of people in view and the first key figures."
+        />
+      </div>
+      <figcaption>
+        <span class="sample-tag">Sample data</span> Simulated, never a recording. The dashboard labels it the same way.
+      </figcaption>
+    </figure>
+  </div>
+</section>
+
+<style>
+  .teaser__dots { position: absolute; inset: 0; background-image: radial-gradient(rgb(255 255 255 / 0.07) 1px, transparent 1px); background-size: 24px 24px; mask-image: linear-gradient(180deg, #000 10%, transparent 70%); }
+  .teaser__glow { position: absolute; width: 1100px; height: 900px; left: 50%; bottom: -380px; translate: -50% 0; border-radius: 50%; background: radial-gradient(closest-side, rgb(var(--primary-rgb) / 0.55), transparent); }
+  .teaser__top { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 1.5rem clamp(2rem, 1rem + 4vw, 5rem); align-items: end; margin-bottom: clamp(2rem, 1.5rem + 2vw, 3.25rem); }
+  .teaser__top .section-head { margin-bottom: 0; }
+  .teaser__ctas { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 0.6rem; }
+  .ways { list-style: none; margin: 0; padding: 0; display: grid; gap: 1rem; }
+  .ways li { display: grid; grid-template-columns: 36px 1fr; gap: 0.85rem; align-items: start; padding-bottom: 1rem; border-bottom: 1px solid rgb(255 255 255 / 0.1); color: var(--on-ink-2); font-size: 1rem; }
+  .ways li:last-child { border-bottom: 0; padding-bottom: 0; }
+  .ways strong { color: var(--on-ink); font-weight: 700; }
+  .ways :global(svg) { box-sizing: content-box; width: 20px; height: 20px; padding: 8px; border-radius: 11px; background: rgb(255 255 255 / 0.1); box-shadow: inset 0 0 0 1px rgb(156 201 236 / 0.22); color: var(--ink-accent); }
+  .ways code { background: rgb(255 255 255 / 0.1); color: var(--on-ink); }
+
+  .window { margin: 0; border-radius: var(--radius-lg); overflow: hidden; background: #0d1d2c; border: 1.5px solid rgb(156 201 236 / 0.45); box-shadow: var(--shadow-lift); }
+  .window__bar { display: flex; align-items: center; gap: 6px; padding: 0.7rem 1rem; background: rgb(255 255 255 / 0.04); border-bottom: 1px solid rgb(255 255 255 / 0.08); }
+  .window__bar span { width: 10px; height: 10px; border-radius: 50%; background: rgb(255 255 255 / 0.18); }
+  .window__bar em { margin-left: 0.6rem; font-style: normal; font-family: var(--font-mono); font-size: 0.8125rem; color: var(--on-ink-muted); }
+  /* the shot shows the band, the key figures and the first row of panels; the rest fades out */
+  .window__shot { position: relative; aspect-ratio: 1800 / 1400; overflow: hidden; }
+  .window__shot :global(img) { display: block; width: 100%; height: auto; }
+  .window__shot::after { content: ''; position: absolute; inset: auto 0 0; height: 18%; background: linear-gradient(180deg, rgb(245 248 251 / 0), var(--bg) 92%); pointer-events: none; }
+  .window figcaption { padding: 0.8rem 1.1rem 0.95rem; font-size: 0.875rem; color: var(--on-ink-2); border-top: 1px solid rgb(255 255 255 / 0.08); }
+  .sample-tag { display: inline-block; margin-right: 0.35rem; padding: 0.05rem 0.55rem; border-radius: 999px; font-size: 0.75rem; font-weight: 700; color: #1f1300; background: #f59e0b; }
+
+  @media (max-width: 900px) {
+    .teaser__top { grid-template-columns: 1fr; align-items: start; }
+    .window__shot { aspect-ratio: 1800 / 1560; }
+  }
+  /* phones: crop to the left part (summary, first figures, chart) instead of shrinking it unreadably */
+  @media (max-width: 640px) {
+    .window__shot { aspect-ratio: 4 / 5; }
+    .window__shot :global(img) { width: 100%; height: 100%; object-fit: cover; object-position: left top; }
+  }
+  /* phones: a crop of the screenshot's top-left, readable at phone width, instead of the whole page shrunk */
+  .window__shot :global(.shot-m) { display: none; }
+  @media (max-width: 640px) {
+    .window__shot { aspect-ratio: 900 / 1125; }
+    .window__shot :global(.shot-d) { display: none; }
+    .window__shot :global(.shot-m) { display: block; width: 100%; height: 100%; object-fit: cover; }
+  }
+</style>

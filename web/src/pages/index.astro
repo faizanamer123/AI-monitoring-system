@@ -1,0 +1,46 @@
+---
+/**
+ * The landing page: everything needed to understand the monitor on one page. Two other
+ * pages exist because they do a job this one can't: /get-started/ (install + the setup
+ * check) and /dashboard/ (read a log). Composition: meta/DESIGN.md.
+ */
+import Layout from '../layouts/Layout.astro';
+import Hero from '../components/Hero.astro';
+import DayTimeline from '../components/DayTimeline.astro';
+import CapabilitySelector from '../components/CapabilitySelector.astro';
+import HowItWorks from '../components/HowItWorks.astro';
+import Results from '../components/Results.astro';
+import DashboardTeaser from '../components/DashboardTeaser.astro';
+import Privacy from '../components/Privacy.astro';
+import CtaBand from '../components/CtaBand.astro';
+import Faq from '../components/Faq.astro';
+import { FAQS } from '../data/faqs';
+import { faqSchema } from '../lib/schema';
+import { url } from '../lib/url';
+---
+<Layout
+  title="Office activity as an event log · Roomlog"
+  description="Logs when people sit, stand, walk, take calls, enter and leave on camera, as rows instead of video. Python, scored on MM-Office and MEVA, with a dashboard."
+  path="/"
+  tone="ink"
+  schema={[faqSchema(FAQS.home)]}
+>
+  <Hero />
+  <DayTimeline />
+  <CapabilitySelector />
+  <HowItWorks />
+  <Results />
+  <DashboardTeaser />
+  <Privacy />
+  <CtaBand
+    tone="light"
+    id="next-steps"
+    title="Two ways in"
+    lead="Run it on your own camera, or look at a log first. Both take a couple of minutes."
+    options={[
+      { icon: 'chart', title: 'Explore with sample data', text: 'See the dashboard on a made-up run. Nothing to install.', href: url('dashboard/?sample'), primary: true },
+      { icon: 'terminal', title: 'Get started', text: 'Install it and answer four questions. You get the exact command for your camera.', href: url('get-started/') },
+    ]}
+  />
+  <Faq items={FAQS.home} />
+</Layout>

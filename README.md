@@ -19,6 +19,14 @@ WEBCAM -> OpenCV captures each frame
 <sub>All four stages on real EgoHands frames: boxes, translucent masks, 21-point
 skeletons with fingertips highlighted, and per-hand id / handedness / gesture / speed.</sub>
 
+> **Office activity monitor, website and dashboard.** This branch also contains an office
+> activity monitor (`office_monitor.py`, `office/`) that logs posture, phone use, calls,
+> computer work and entries/exits as rows instead of video. The website in [`web/`](web/)
+> explains it (landing page, setup guide with a four-question setup check) and its
+> dashboard reads the log: open `events.csv`, or follow a live run with
+> `python serve_dashboard.py` after `cd web && npm install && npm run build`.
+> See [`web/README.md`](web/README.md).
+
 ---
 
 ## Table of contents

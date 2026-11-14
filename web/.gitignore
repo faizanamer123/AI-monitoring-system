@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.astro/
+
+# secrets: never commit env files (the root .gitignore has the same rule)
+.env
+.env.*
+*.env
+!.env.example
+
+# raw renders from scripts/generate_photos.py (reviewed copies go to src/assets/photos/)
+meta/photos-source/

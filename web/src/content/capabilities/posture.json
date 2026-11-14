@@ -1,0 +1,86 @@
+{
+  "order": 1,
+  "short": "Posture",
+  "title": "Sitting, standing, walking",
+  "tagline": "Whether each person is sitting, standing or walking, read from the position of their body.",
+  "status": "default",
+  "scored": "not-scored",
+  "motif": "posture",
+  "seo": {
+    "title": "Sitting, standing, walking · Roomlog",
+    "description": "How the office monitor labels each person as sitting, standing or walking from 17 body keypoints, where the rule gives up, and what is not measured."
+  },
+  "hero": {
+    "h1": "Sitting, standing, walking",
+    "accent": "measured in torso lengths",
+    "lead": "Each tracked person gets one posture label at a time, worked out from the 17 body keypoints the pose model finds. Every distance is a multiple of the torso, so people near the camera and across the room are judged alike. The rules need no training; time spent in each posture has never been measured."
+  },
+  "intro": "Posture is the starting point. It records when each person sits, stands or walks, and adds up the time spent in each. Sitting down and standing up are worked out from it. When too little of the body shows, it says “unknown” instead of guessing.",
+  "uses": [
+    "A standard model that finds each person and 17 points on their body, such as shoulders, hips and knees.",
+    "A number for each person, such as P3, only for that video. It is kept through about 6 seconds out of sight.",
+    "The person’s own body as the ruler for every distance and speed, so people near the camera and across the room are judged alike.",
+    "How far the hips move in 1 second, to tell walking from keeping still."
+  ],
+  "stops": [
+    "When a desk hides someone’s knees, sitting and standing can look alike. The label stays “unknown” until the knees show or the person keeps still for 5 seconds.",
+    "Someone standing still behind a counter for 5 seconds can be logged as sitting. Keeping still only decides when the body gives no other clue.",
+    "Numbers belong to one video. Someone out of sight for more than a few seconds comes back with a new number, which splits their time in two."
+  ],
+  "steps": [
+    {
+      "title": "Measure in torso lengths",
+      "text": "The torso runs from the middle of the shoulders to the middle of the hips. Every distance below is a multiple of it, so the same rule holds near the camera and across the room."
+    },
+    {
+      "title": "Knees visible: read the thigh",
+      "text": "A knee at least 0.6 torso lengths below the hip means standing. At most 0.4 means sitting, because a seated thigh points forward and the knee sits nearly level with the hip. Anything in between is unknown."
+    },
+    {
+      "title": "Knees hidden: read the box",
+      "text": "A person box at least 2.8 torso lengths tall can only be someone standing. A shorter box proves nothing, since a seated person and someone standing behind a desk both show head to waist, so it stays unknown."
+    },
+    {
+      "title": "Walking is a speed",
+      "text": "Hips covering more than 1 torso length per second, measured end to end across a 1 s window, mean walking. Labels are voted over that same second, so one bad frame does not flip them."
+    },
+    {
+      "title": "Still for 5 s means sitting",
+      "text": "With no posture evidence, a person moving less than 0.3 torso lengths per second for 5 s is called sitting, backdated to when they stopped. It fills the timeline but never counts as a sit-down. With seats marked, only at a seat."
+    }
+  ],
+  "evidenceNote": "Not measured yet. No test with labelled video has checked how long anyone sat, stood or walked, so the times it adds up are unchecked. Posture is tested only indirectly, through the sit-downs and stand-ups built from it, on MEVA: public test video from a school cafeteria and a bus-station waiting room. Accuracy per person has not been measured yet either.",
+  "commands": [
+    {
+      "comment": "Watch a webcam; press q in the window to stop",
+      "cmd": "python office_monitor.py --show"
+    },
+    {
+      "comment": "A recorded video, with the labels drawn as it plays",
+      "cmd": "python office_monitor.py --video clip.mp4 --show"
+    },
+    {
+      "comment": "A folder of videos, keeping an annotated copy of each",
+      "cmd": "python office_monitor.py --video videos/ --save-video"
+    }
+  ],
+  "related": [
+    "sit-down-stand-up",
+    "computer-work",
+    "enter-exit"
+  ],
+  "faq": [
+    {
+      "q": "Why does someone at a desk show as unknown?",
+      "a": "Their knees are hidden and their box is short, which fits sitting and standing behind a desk alike. The label stays unknown until the knees show or the person has been still for 5 s, which counts as sitting. Meanwhile the timeline carries their last real posture through up to 10 s of unknown, so a short blind spot does not cut a stretch in two."
+    },
+    {
+      "q": "Can I trust the sitting time in summary.csv?",
+      "a": "Treat it as unchecked: posture durations have never been compared with labelled data. Labels are also voted over 1 s, stretches shorter than 1 s are dropped, and a broken id splits one person's time between two ids, so the totals can drift from what really happened."
+    },
+    {
+      "q": "Does the distance from the camera matter?",
+      "a": "The rules are built so it should not: every distance and speed is measured in torso lengths, not pixels. What matters more is what the camera sees. If desks hide everyone's knees and boxes stay short, most frames are unknown and the 5 s stillness rule does most of the work."
+    }
+  ]
+}

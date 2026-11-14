@@ -1,0 +1,88 @@
+{
+  "order": 2,
+  "short": "Sit down / stand up",
+  "title": "Sitting down and standing up",
+  "tagline": "Each sit-down and stand-up, logged with its time. Built-in rules by default; an optional trained model.",
+  "status": "default",
+  "scored": "scored",
+  "evidence": "sit-stand",
+  "motif": "sit-stand",
+  "seo": {
+    "title": "Sit down and stand up detection · Roomlog",
+    "description": "How the monitor logs each sit-down and stand-up: posture rules by default, marked seats, the opt-in skeleton model, and how each one scored on MEVA."
+  },
+  "hero": {
+    "h1": "Sit down, stand up",
+    "accent": "the moment, not the stretch",
+    "lead": "A sit-down or stand-up is logged as a moment with a time, separate from the posture stretches around it. By default the posture rules decide. The opt-in --skeleton-model hands the job to a small model trained on MEVA, which scored higher in an offline test but has not been scored inside the live monitor."
+  },
+  "intro": "This logs the moment someone sits down or stands up, as one line with a time. On MEVA test video, most of what the built-in rules report is a false alarm. The optional trained model does better in an offline test.",
+  "uses": [
+    "Posture, but only when the body clearly showed it. Sitting assumed from keeping still never counts.",
+    "A short wait: the new posture must last 1 second before it counts.",
+    "Marked seats, if you add them: a change then counts only at a seat.",
+    "Optional: a small trained model that follows the body’s 17 points over 3 seconds. It learned from MEVA video and comes with the project."
+  ],
+  "stops": [
+    "Most sit-downs and stand-ups the rules reported on MEVA were false alarms. They happen at real seats: in the room with fixed benches, marking seats removed almost none.",
+    "The trained model’s reports were also mostly false alarms in the offline test. Trained in one MEVA room, it did worse in the other.",
+    "The trained model’s score comes from an offline test. Inside the live monitor, where marked seats also apply, it has not been scored yet.",
+    "Someone who sits down out of view, or whose posture is “unknown” for more than 5 seconds around the change, is not logged at all.",
+    "Seats are typed into a settings file by hand. The door-marking tool deletes any seats already there, so add seats after marking the doors."
+  ],
+  "steps": [
+    {
+      "title": "Only observed posture counts",
+      "text": "The change rule sees sitting and standing only when the keypoints showed them. Sitting inferred from 5 s of stillness fills the timeline but is passed on as unknown, because on MM-Office it was the largest single source of false sit-downs."
+    },
+    {
+      "title": "Upright is one state",
+      "text": "Standing and walking count as one upright state, so standing up and walking away is a single change. A new state must hold for 1 s before it counts, so a flicker is no change at all."
+    },
+    {
+      "title": "Gaps over 5 s give no event",
+      "text": "If more than 5 s pass between the last sighting of the old state and the first of the new one, nobody knows when the change happened, so nothing is reported. Otherwise the event is timed halfway between the two."
+    },
+    {
+      "title": "Seats, if you mark them",
+      "text": "With seats listed for the camera in the zones file, a sit-down or stand-up only counts when the person's feet, or the middle of their box, are inside a seat zone."
+    },
+    {
+      "title": "Or the opt-in model",
+      "text": "--skeleton-model replaces the first three steps. It reads 3 s of keypoints at 15 samples a second, checks every 0.5 s, reports a change at a score of 0.95 or more, and arrives about 1.5 s late. Seats still apply."
+    }
+  ],
+  "evidenceNote": "Scored on 60 MEVA clips from a school cafeteria and a bus-station waiting room, with 267 labelled sit-downs and stand-ups. A report counted as right if it fell within 2 seconds of a labelled event of the same kind; people were not matched. The rules ran through the monitor’s own code. The trained model was tested on clips it never learned from.",
+  "commands": [
+    {
+      "comment": "Posture rules, on a recorded video",
+      "cmd": "python office_monitor.py --video clip.mp4 --show"
+    },
+    {
+      "comment": "Opt-in: the trained skeleton model instead of the rule",
+      "cmd": "python office_monitor.py --video clip.mp4 --show --skeleton-model models/skeleton_tcn.pt"
+    },
+    {
+      "comment": "Live camera, with seats added by hand to the zones file",
+      "cmd": "python office_monitor.py --show --zones config/zones.yaml"
+    }
+  ],
+  "related": [
+    "posture",
+    "enter-exit"
+  ],
+  "faq": [
+    {
+      "q": "Should I turn on the skeleton model?",
+      "a": "Try it if sit-downs and stand-ups matter most to you. In the offline test on MEVA it beat the rules on precision, recall and F1. But it was trained on MEVA's two rooms, did worse on a room it had not seen, and has not been scored inside the live monitor. Its events arrive about 1.5 s late. Turn it on with --skeleton-model models/skeleton_tcn.pt."
+    },
+    {
+      "q": "Why was a sit-down missed?",
+      "a": "The usual reasons: the id lasted less than 3 s, so its events were never released; the posture before or after the change was never actually seen; more than 5 s of unknown separated the two; or seats are marked and the person sat somewhere else. Sitting inferred from stillness never creates a sit-down."
+    },
+    {
+      "q": "How do I mark seats?",
+      "a": "By hand. mark_zones.py writes doors only and replaces the camera's whole entry, so run it first, then add a seats list under the same camera name in the zones file: one [x1, y1, x2, y2] box per seat, as fractions of the frame, including the floor in front. config/zones_meva.yaml shows the format."
+    }
+  ]
+}
