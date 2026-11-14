@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>social card</title>
+<!--
+  One template, four layouts (shot, timeline, score, bars). render.mjs injects the fonts
+  and one post as JSON; the script at the end builds the card with textContent only.
+  Tokens are copied from web/meta/DESIGN.md (frozen): change them there first, never here.
+-->
+<style>
+/*__FONTS__*/
+:root {
+  --bg: #F5F8FB; --surface: #FFFFFF; --surface-alt: #F0F4F8;
+  --text: #0F1F2B; --text-2: #3C5265; --muted: #566A7C; --border: #D6E1EA;
+  --primary: #1D5F96; --accent-text: #92400E;
+  --ink: #0A1622; --ink-2: #10263A; --on-ink: #E8F0F6; --on-ink-2: #A9BCCD; --on-ink-muted: #8FA6BA; --ink-accent: #9CC9EC;
+  --bar-before: #7D8DA0;
+  --shadow-lift: 0 1px 2px rgb(10 22 34 / .04), 0 8px 18px -6px rgb(10 22 34 / .08), 0 28px 56px -16px rgb(10 22 34 / .18);
+  --sans: 'Manrope Variable', system-ui, sans-serif;
+  --mono: 'Fira Code Variable', ui-monospace, monospace;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html { font-size: var(--rem); }
+body { width: var(--w); height: var(--h); overflow: hidden; font-family: var(--sans); color: var(--text); background: var(--bg); -webkit-font-smoothing: antialiased; }
+#card { position: relative; width: 100%; height: 100%; display: grid; overflow: hidden; }
+.ink { background: linear-gradient(150deg, var(--ink), var(--ink-2)); color: var(--on-ink); position: relative; }
+.ink::before { content: ''; position: absolute; inset: 0; pointer-events: none; background-size: 1.5rem 1.5rem;
+  background-image: linear-gradient(rgb(255 255 255 / .05) 1px, transparent 1px), linear-gradient(90deg, rgb(255 255 255 / .05) 1px, transparent 1px); }
+.white { background: var(--surface); }
+.light { background: var(--bg); }
+/* bottom padding keeps the corners free for the channels' ALT badges */
+.cell { position: relative; min-width: 0; min-height: 0; overflow: hidden; padding: 3rem 3.25rem 3.75rem; display: flex; flex-direction: column; gap: 1.1rem; }
+.copy { position: relative; display: flex; flex-direction: column; gap: 1rem; margin-block: auto; }
+.brand { position: relative; display: flex; align-items: center; gap: .6rem; font: 600 1.35rem/1 var(--mono); color: var(--on-ink-2); }
+.white .brand, .light .brand { color: var(--muted); }
+.brand img { width: 2.1rem; height: 2.1rem; }
+.kicker { font-size: 1.35rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-accent); }
+.white .kicker, .light .kicker { color: var(--primary); }
+.claim { font-size: 3rem; line-height: 1.06; font-weight: 800; letter-spacing: -.03em; text-wrap: balance; }
+.white .claim { font-size: 2.6rem; }
+.sub { font-size: 1.6rem; line-height: 1.4; color: var(--on-ink-2); text-wrap: pretty; }
+.value { font-size: 7.5rem; line-height: .92; font-weight: 800; letter-spacing: -.045em; }
+.meter { height: .7rem; max-width: 22rem; border-radius: 999px; background: rgb(255 255 255 / .12); overflow: hidden; }
+.meter span { display: block; height: 100%; width: calc(var(--v) * 100%); border-radius: inherit; background: var(--ink-accent); }
+.chip { align-self: flex-start; padding: .35rem .9rem; border-radius: 999px; border: 2px solid currentColor; font-size: 1.5rem; font-weight: 700; color: var(--ink-accent); }
+.catch-h { font-size: 1.3rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--accent-text); }
+.catch { font-size: 1.6rem; line-height: 1.4; color: var(--text-2); text-wrap: pretty; }
+.source { position: relative; font-size: 1.3rem; color: var(--muted); }
+.ink .source { color: var(--on-ink-muted); }
+.frame { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; border-radius: 1.1rem; background: var(--surface); box-shadow: var(--shadow-lift); }
+.frame__bar { flex: none; height: 2.7rem; display: flex; align-items: center; gap: .45rem; padding: 0 .6rem 0 1rem; background: var(--surface-alt); border-bottom: 1px solid var(--border); font: 500 1.25rem/1 var(--mono); color: var(--muted); }
+.frame__bar i { width: .65rem; height: .65rem; border-radius: 50%; background: var(--border); }
+.frame__bar em { margin-left: .5rem; font-style: normal; }
+.frame__img { position: relative; flex: 1; min-height: 0; }
+.frame__img img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: var(--pos, top center); transform: scale(var(--zoom, 1)); transform-origin: var(--pos, top center); }
+.frame.contain .frame__img img { object-fit: contain; }
+.tag { position: absolute; top: .9rem; left: .9rem; z-index: 1; padding: .35rem .85rem; border-radius: 999px; background: rgb(7 12 22 / .82); color: #fff; font: 700 1.5rem/1.2 var(--sans); }
+.frame__bar .tag { position: static; margin-left: auto; padding: .3rem .8rem; font-size: 1.3rem; }
+.band { flex-direction: row; justify-content: space-between; align-items: flex-start; padding: 2.4rem 3.25rem 2.2rem; }
+.band .copy { margin: 0; gap: .6rem; }
+.legend { display: flex; flex-wrap: wrap; gap: .4rem 1.4rem; font-size: 1.4rem; color: var(--text-2); }
+.legend i { display: inline-block; width: 1rem; height: 1rem; margin-right: .45rem; border-radius: .25rem; vertical-align: -.1rem; background: var(--primary); }
+.legend i.before { background: var(--bar-before); }
+.groups { display: grid; gap: 1.6rem; margin-block: auto; }
+.group { display: grid; grid-template-columns: minmax(0, 11rem) 1fr; gap: 1rem; align-items: center; }
+.group__name { font-size: 1.45rem; font-weight: 700; line-height: 1.2; }
+.group__bars { display: grid; gap: .45rem; padding-right: 6rem; }
+.bar { position: relative; height: 2rem; min-width: .3rem; width: calc(var(--v) / var(--max) * 100%); border-radius: 0 .3rem .3rem 0; background: var(--primary); }
+.bar.before { background: var(--bar-before); }
+.bar b { position: absolute; left: calc(100% + .5rem); top: 50%; transform: translateY(-50%); font-size: 1.4rem; font-weight: 700; white-space: nowrap; }
+.bar.before b { color: var(--text-2); font-weight: 600; }
+.foot { display: grid; gap: .35rem; }
+</style>
+</head>
+<body>
+<main id="card"></main>
+<script>
+const POST = /*__POST__*/null;
+const { w, h } = POST;
+const portrait = h > w;
+const rootStyle = document.documentElement.style;
+rootStyle.setProperty('--w', w + 'px');
+rootStyle.setProperty('--h', h + 'px');
+rootStyle.setProperty('--rem', (portrait ? w / 62 : Math.min(w / 75, h / 39.2)) + 'px');
+
+const card = document.getElementById('card');
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const add = (parent, ...kids) => { kids.flat().filter(Boolean).forEach((k) => parent.append(k)); return parent; };
+const brand = () => { const i = el('img'); i.src = POST.mark; i.alt = ''; return add(el('div', 'brand'), i, el('span', null, 'ai-monitoring')); };
+const text = (cls, t) => t && el(cls === 'claim' ? 'h1' : 'p', cls, t);
+
+// the label sits in the window bar when there is one, else on the image's top-left
+function frame(v) {
+  const f = el('figure', 'frame' + (v.fit === 'contain' ? ' contain' : ''));
+  const tag = v.label && el('span', 'tag', v.label);
+  if (v.bar) add(f, add(el('div', 'frame__bar'), el('i'), el('i'), el('i'), el('em', null, v.bar), tag));
+  const box = el('div', 'frame__img');
+  if (v.position) box.style.setProperty('--pos', v.position);
+  if (v.zoom) box.style.setProperty('--zoom', v.zoom);
+  const img = el('img'); img.src = v.src; img.alt = '';
+  return add(f, add(box, img, !v.bar && tag));
+}
+// fit: contain shrinks the frame to the image's own ratio, centred in its cell
+function hug(f, cell, ratio) {
+  const cs = getComputedStyle(cell), bar = f.querySelector('.frame__bar')?.offsetHeight ?? 0;
+  const cw = cell.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+  const ch = cell.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - bar;
+  const iw = Math.min(cw, ch * ratio);
+  Object.assign(f.style, { flex: 'none', alignSelf: 'center', width: iw + 'px', height: iw / ratio + bar + 'px', margin: 'auto 0' });
+}
+
+const LAYOUTS = {
+  // a real site visual (dashboard crop, hero, a labelled photo) + one claim
+  shot(stack = portrait || POST.arrange === 'stack') {
+    card.className = 'ink';
+    card.style.grid = stack ? 'auto 1fr / 1fr' : '1fr / 42% 1fr';
+    const copy = add(el('section', 'cell'), brand(), add(el('div', 'copy'), text('kicker', POST.kicker), text('claim', POST.claim), text('sub', POST.sub)), text('source', POST.source));
+    if (stack) copy.style.paddingBottom = '1.5rem';
+    const f = frame(POST.visual);
+    const vis = add(el('section', 'cell'), f);
+    vis.style.padding = stack ? '0 3.25rem 3.75rem' : '3rem 3.25rem 3.75rem 0';
+    add(card, copy, vis);
+    if (POST.visual.fit === 'contain') hug(f, vis, POST.visual.ratio);
+  },
+  // the day-timeline signature: always stacked, the capture runs full width
+  timeline() { LAYOUTS.shot(true); },
+  // one number with its dataset on ink, the claim and the catch on white
+  score() {
+    card.style.grid = portrait ? '52% 1fr / 1fr' : '1fr / 46% 1fr';
+    const meter = POST.scale != null && add(el('div', 'meter'), Object.assign(el('span'), { style: `--v:${POST.scale}` }));
+    const a = add(el('section', 'cell ink'), brand(), add(el('div', 'copy'), text('kicker', POST.kicker), text('value', POST.value), meter, text('chip', POST.dataset)));
+    const b = add(el('section', 'cell white'), add(el('div', 'copy'), text('claim', POST.claim), POST.catch && text('catch-h', 'The catch'), text('catch', POST.catch)), text('source', POST.source));
+    add(card, a, b);
+  },
+  // before → after bars drawn from facts.ts values, the site's colours (before grey, after primary)
+  bars() {
+    const B = POST.bars;
+    const max = Number(B.max ?? Math.max(...B.rows.flatMap((r) => r.values.map(Number))));
+    card.style.gridTemplateRows = 'auto 1fr';
+    const top = add(el('section', 'cell ink band'), add(el('div', 'copy'), text('kicker', POST.kicker), text('claim', POST.claim)), brand());
+    const legend = add(el('div', 'legend'), B.series.map((s, i) => add(el('span'), el('i', i ? '' : 'before'), s)));
+    const groups = add(el('div', 'groups'), B.rows.map((r) => add(el('div', 'group'), el('p', 'group__name', r.name),
+      add(el('div', 'group__bars'), r.values.map((v, i) => { const bar = el('span', 'bar' + (i ? '' : ' before')); bar.style.cssText = `--v:${Number(v)};--max:${max}`; return add(bar, el('b', null, v)); })))));
+    const foot = add(el('div', 'foot'), text('catch', POST.catch), text('source', POST.source));
+    const body = add(el('section', 'cell white'), legend, groups, foot);
+    body.style.paddingTop = '2.4rem';
+    add(card, top, body);
+  },
+};
+
+(LAYOUTS[POST.layout] ?? (() => { throw new Error('unknown layout ' + POST.layout); }))();
+// small displays (video thumbnails, link cards) need a bigger claim: claimSize in rem
+if (POST.claimSize) document.querySelectorAll('.claim').forEach((c) => { c.style.fontSize = POST.claimSize + 'rem'; });
+// render.mjs reads this: any cell whose content does not fit is a failed card
+window.__overflow = [...document.querySelectorAll('.cell')].filter((c) => c.scrollHeight > c.clientHeight + 1 || c.scrollWidth > c.clientWidth + 1).map((c) => c.textContent.trim().slice(0, 60));
+</script>
+</body>
+</html>
