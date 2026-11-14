@@ -1,0 +1,97 @@
+{
+  "out": "web/meta/social/media/example",
+  "site": "http://localhost:4321/",
+  "posts": [
+    {
+      "id": "dashboard",
+      "layout": "shot",
+      "formats": [
+        "linkedin",
+        "linkedin-portrait",
+        "x"
+      ],
+      "kicker": "Event dashboard",
+      "claim": "Who was in view, what they did, how the time split",
+      "sub": "Open events.csv in the browser. It is read in the tab and never uploaded.",
+      "visual": {
+        "file": "web/src/assets/dashboard-sample.webp",
+        "bar": "dashboard · sample data",
+        "label": "Sample data",
+        "position": "left top",
+        "zoom": 1.35
+      },
+      "alt": "The event dashboard with simulated sample data: key figures, people over time and a feed of moments.",
+      "altLong": "Screenshot of the project's event dashboard showing simulated sample data, not a recording: people seen, most in view at once, median time in view, a chart of people over time and a feed of sit-down, stand-up, enter and exit moments."
+    },
+    {
+      "id": "sit-stand-score",
+      "layout": "score",
+      "formats": [
+        "x",
+        "linkedin"
+      ],
+      "kicker": "Measured, not promised",
+      "value": "{{SIT_STAND.rows.2.f1|3}}",
+      "scale": "{{SIT_STAND.rows.2.f1}}",
+      "dataset": "F1 · MEVA, offline test",
+      "claim": "Sitting down and standing up, with the opt-in skeleton model",
+      "catch": "Scored offline on clips it never trained on; the live path was not re-scored. Trained on one room and tested on the other, F1 falls to {{SIT_STAND.crossRoom.g331ToG421|3}}–{{SIT_STAND.crossRoom.g421ToG331|3}}.",
+      "source": "{{SIT_STAND.source}}",
+      "alt": "F1 {{SIT_STAND.rows.2.f1|3}} for sitting down and standing up on MEVA, an offline test of the opt-in skeleton model."
+    },
+    {
+      "id": "call-bars",
+      "layout": "bars",
+      "formats": [
+        "x",
+        "linkedin"
+      ],
+      "kicker": "On a call · MEVA",
+      "claim": "Fewer false calls, and fewer calls found",
+      "bars": {
+        "series": [
+          "Loose rule",
+          "Phone at the head + raised wrist"
+        ],
+        "max": 1,
+        "rows": [
+          {
+            "name": "Precision",
+            "values": [
+              "{{ON_CALL.before.p|3}}",
+              "{{ON_CALL.after.p|3}}"
+            ]
+          },
+          {
+            "name": "Recall",
+            "values": [
+              "{{ON_CALL.before.r|3}}",
+              "{{ON_CALL.after.r|3}}"
+            ]
+          }
+        ]
+      },
+      "catch": "False alarms fell from {{ON_CALL.before.falseAlarms}} to {{ON_CALL.after.falseAlarms}}; recall fell from {{ON_CALL.before.r|3}} to {{ON_CALL.after.r|3}}.",
+      "source": "{{ON_CALL.source}}",
+      "alt": "Bar chart: precision rose from {{ON_CALL.before.p|3}} to {{ON_CALL.after.p|3}} and recall fell from {{ON_CALL.before.r|3}} to {{ON_CALL.after.r|3}} when the call rule was tightened (MEVA)."
+    },
+    {
+      "id": "morning",
+      "layout": "timeline",
+      "formats": [
+        "x",
+        "linkedin"
+      ],
+      "kicker": "What it keeps",
+      "claim": "Rows of events, never the frames",
+      "visual": {
+        "page": "/",
+        "selector": "#log .day__board",
+        "width": 1100,
+        "label": "Example",
+        "fit": "contain"
+      },
+      "alt": "An example morning as the log records it: enter, sit down, working, a call, stand up, exit; frames, faces and names are never kept."
+    }
+  ]
+}
