@@ -1,0 +1,548 @@
+---
+/**
+ * The room tour (user, 2026-11-14: "there should be unique visuals … refer website, these are
+ * unique animations"): the reference UKV page's own animated teeth diagram, rebuilt for this
+ * product. A large drawn room with the six capabilities as spots; the tour moves through them on
+ * its own (6 s each, a progress bar on the tab and a ring round the spot), the other spots ping,
+ * and each capability acts itself out in the room: someone comes in through the door, sits down,
+ * looks at a phone, takes a call, works at the screen. The person in focus gets the monitor's
+ * own mark (HudBox) with marching edges and its label chip; the card beside the room shows the
+ * capability's photo, status and an example line of the list, typed out.
+ * Stops when off screen, on hover or focus, after a click, with the pause button, and under
+ * reduced motion. Without JavaScript the first capability shows and the controls are hidden.
+ */
+import type { CollectionEntry } from 'astro:content';
+import HudBox from './HudBox.astro';
+import Icon from './Icon.astro';
+import { SCORE_BARS, SCORE_LINE } from '../data/evidence';
+import { rich } from '../lib/rich';
+import { place, SKELETON } from '../lib/poses';
+import { SCORED_LABEL, statusLabel } from '../lib/labels';
+
+interface Props { caps: CollectionEntry<'capabilities'>[] }
+const { caps } = Astro.props;
+
+const tone = (scored: string) => (scored === 'not-scored' ? 't-amber' : 't-green');
+const ICON = { posture: 'person', 'sit-down-stand-up': 'sit', 'enter-exit': 'door', 'phone-use': 'phone', 'phone-calls': 'call', 'computer-work': 'laptop' } as const;
+// an example line of the list for each one (illustrative times; the kinds are the monitor's)
+const ROW: Record<string, [string, string, string, string]> = {
+  'posture': ['08:58:40', 'P7', 'walking', '50 s'],
+  'sit-down-stand-up': ['08:59:31', 'P3', '▼ sat down', ''],
+  'enter-exit': ['08:58:04', 'P7', '▶ came in at the door', ''],
+  'phone-use': ['09:12:10', 'P4', 'using a phone', '41 s'],
+  'phone-calls': ['09:46:02', 'P5', 'on a call', '8 min'],
+  'computer-work': ['08:59:45', 'P3', 'working at a computer', '47 min'],
+};
+const first = caps[0]?.id;
+
+// the room, in a 640 × 400 picture. People come from the monitor's own COCO-17 poses, drawn as a
+// soft body with the skeleton and its joints on top; the one in focus takes its box colour.
+const S = 1.2;
+type Placed = ReturnType<typeof place>;
+const fig = (pose: Parameters<typeof place>[0], x: number, y: number, mirror = false) => place(pose, x, y, S, mirror);
+const f = (n: number) => n.toFixed(1);
+const bones = (p: Placed) => SKELETON.map(([a, b]) => `M${f(p.pts[a][0])} ${f(p.pts[a][1])}L${f(p.pts[b][0])} ${f(p.pts[b][1])}`).join('');
+const neck = (p: Placed) => `M${f((p.pts[5][0] + p.pts[6][0]) / 2)} ${f((p.pts[5][1] + p.pts[6][1]) / 2)}L${f(p.head[0])} ${f(p.head[1] + 7)}`;
+const figure = (p: Placed) => [
+  `<path class="rt__torso" d="M${f(p.pts[5][0])} ${f(p.pts[5][1])}L${f(p.pts[6][0])} ${f(p.pts[6][1])}L${f(p.pts[12][0])} ${f(p.pts[12][1])}L${f(p.pts[11][0])} ${f(p.pts[11][1])}Z"/>`,
+  `<path class="rt__sil" d="${bones(p)}${neck(p)}"/>`,
+  `<circle class="rt__head" cx="${f(p.head[0])}" cy="${f(p.head[1])}" r="8.5"/>`,
+  `<path class="rt__bone" d="${bones(p)}${neck(p)}"/>`,
+  ...[5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16].map((k) => `<circle class="rt__joint" cx="${f(p.pts[k][0])}" cy="${f(p.pts[k][1])}" r="2.4"/>`),
+].join('');
+const walker = fig('walking', 204, 302);
+const reader = fig('phoneInHand', 296, 300);
+const stander = fig('standing', 376, 300, true);
+const lowering = fig('sittingDown', 376, 298, true);
+const sitter = fig('sitting', 376, 316, true);
+const caller = fig('onCall', 598, 300);
+const ear: [number, number] = [caller.pts[9][0] + 6, caller.pts[9][1] - 2];
+
+// markers sit off the people and clear of the label chips
+const SPOTS: Record<string, [number, number]> = {
+  'enter-exit': [78, 104], 'posture': [204, 160], 'phone-use': [298, 160], 'sit-down-stand-up': [334, 250], 'computer-work': [486, 326], 'phone-calls': [600, 160],
+};
+const BOXES: Record<string, { x: number; y: number; w: number; h: number; label: string; tone: string }> = {
+  'posture': { x: 174, y: 222, w: 62, h: 142, label: 'P7 walking', tone: 'walking' },
+  'enter-exit': { x: 174, y: 222, w: 62, h: 142, label: 'P7 enter', tone: 'moment' },
+  'phone-use': { x: 268, y: 220, w: 58, h: 144, label: 'P4 standing | using a phone', tone: 'standing' },
+  'sit-down-stand-up': { x: 346, y: 228, w: 64, h: 136, label: 'P3 sit down', tone: 'moment' },
+  'computer-work': { x: 346, y: 216, w: 196, h: 148, label: 'P3 sitting | working', tone: 'sitting' },
+  'phone-calls': { x: 568, y: 220, w: 60, h: 144, label: 'P5 standing | on a call', tone: 'standing' },
+};
+const on = (id: string) => (id === first ? 'is-on' : '');
+---
+<div class="rt" data-tour data-active={first}>
+  <div class="rt__stage">
+    <svg class="rt__room" viewBox="0 0 640 400" aria-hidden="true" focusable="false" fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <defs>
+        <linearGradient id="rt-wall" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f6f9fc" /><stop offset="1" stop-color="#e7eef4" /></linearGradient>
+        <linearGradient id="rt-floor" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d9e2ea" /><stop offset="1" stop-color="#eef3f7" /></linearGradient>
+        <linearGradient id="rt-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b9d8f1" /><stop offset="1" stop-color="#eaf4fb" /></linearGradient>
+        <radialGradient id="rt-cone" cx="170" cy="40" r="560" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#1d5f96" stop-opacity="0.09" /><stop offset="1" stop-color="#1d5f96" stop-opacity="0" /></radialGradient>
+        <linearGradient id="rt-wood" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ead9bd" /><stop offset="1" stop-color="#d2b78f" /></linearGradient>
+        <linearGradient id="rt-leaf" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff" /><stop offset="1" stop-color="#e2e9f0" /></linearGradient>
+        <linearGradient id="rt-screen" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1e3d5a" /><stop offset="1" stop-color="#0f2234" /></linearGradient>
+        <clipPath id="rt-clip"><rect width="640" height="400" rx="20" /></clipPath>
+      </defs>
+
+      <g clip-path="url(#rt-clip)">
+        <!-- the room: wall, floor, skirting, the light from the window -->
+        <rect width="640" height="362" fill="url(#rt-wall)" />
+        <rect y="360" width="640" height="40" fill="url(#rt-floor)" />
+        <path d="M0 353h640" stroke="#d7e0e8" stroke-width="2" />
+        <path d="M0 360.5h640" stroke="#bfccd8" stroke-width="1.5" />
+        <path d="M414 361h194l44 39H372z" fill="#fff" opacity="0.6" />
+
+        <!-- the window: sky, a skyline, light on the glass, a plant on the sill -->
+        <rect x="404" y="60" width="212" height="136" rx="5" fill="#d3dee8" />
+        <rect x="412" y="68" width="196" height="120" rx="2" fill="url(#rt-sky)" />
+        <path d="M412 188v-20h14v-12h14v18h12v-34h20v26h12v-16h20v28h12v-22h16v14h14v-38h18v30h16v-12h26v38z" fill="#9fc0dc" opacity="0.5" />
+        <path d="M440 68l-28 48M482 68l-62 108" stroke="#fff" stroke-opacity="0.55" stroke-width="7" />
+        <path d="M510 68v120M412 128h196" stroke="#d3dee8" stroke-width="5" />
+        <rect x="398" y="194" width="224" height="7" rx="2.5" fill="#c9d4df" />
+        <g class="rt__plant">
+          <path d="M426 194l3-17h20l3 17z" fill="#c2703d" />
+          <g fill="#5d9c7d">
+            <ellipse cx="432" cy="166" rx="4.5" ry="12" transform="rotate(-28 432 166)" />
+            <ellipse cx="440" cy="160" rx="4.5" ry="14" />
+            <ellipse cx="448" cy="166" rx="4.5" ry="12" transform="rotate(28 448 166)" />
+            <ellipse cx="444" cy="171" rx="3.5" ry="9" transform="rotate(55 444 171)" fill="#4c8a6c" />
+          </g>
+        </g>
+
+        <!-- the camera on the ceiling and the part of the room it sees -->
+        <path d="M170 40L18 361H640V290z" fill="url(#rt-cone)" />
+        <path class="rt__view" d="M170 40L18 361M170 40L640 290" stroke-width="1.2" stroke-dasharray="4 7" />
+        <path d="M170 6v16M160 6h20" stroke="#8a9cb0" stroke-width="2.4" />
+        <rect x="151" y="21" width="38" height="19" rx="6" fill="#fff" stroke="#8a9cb0" stroke-width="1.8" />
+        <circle cx="170" cy="31" r="5.2" fill="#10263a" />
+        <circle cx="168.4" cy="29.4" r="1.6" fill="#9cc9ec" />
+      </g>
+
+      <!-- enter / exit: the door, open, inside the zone the monitor marks for it -->
+      <g data-cap="enter-exit" class:list={['rt__part', 'rt__door', on('enter-exit')]}>
+        <rect x="42" y="146" width="72" height="214" fill="#e2e9f0" />
+        <path d="M34 140h88v221h-8V148H42v213h-8z" fill="#cbd6e0" />
+        <path d="M42 148l34 12v192l-34 9z" fill="url(#rt-leaf)" stroke="#b6c4d1" stroke-width="1.4" />
+        <circle cx="69" cy="258" r="2.8" fill="#8a9cb0" />
+        <rect x="26" y="132" width="104" height="232" rx="7" stroke-width="1.6" stroke-dasharray="6 6" class="rt__zone" />
+      </g>
+
+      <!-- shadows on the floor -->
+      <g class="rt__shadows" fill="#0a1622" fill-opacity="0.09">
+        <ellipse cx="206" cy="362" rx="26" ry="4" /><ellipse cx="298" cy="362" rx="20" ry="4" />
+        <ellipse cx="380" cy="362" rx="30" ry="4" /><ellipse cx="488" cy="362" rx="96" ry="5" /><ellipse cx="600" cy="362" rx="20" ry="4" />
+      </g>
+
+      <!-- the desk behind P3: legs and the drawer unit -->
+      <g data-cap="computer-work" class:list={['rt__part', on('computer-work')]}>
+        <rect x="404" y="292" width="6" height="68" rx="1.5" fill="#aebccb" />
+        <rect x="532" y="294" width="42" height="66" rx="3" fill="#e8eef4" stroke="#c4d0dc" stroke-width="1.2" />
+        <path d="M538 316h30M538 338h30" stroke="#c4d0dc" stroke-width="1.2" />
+        <path d="M549 306h8M549 328h8M549 350h8" stroke="#9aabbb" stroke-width="2" />
+      </g>
+
+      <!-- sit down / stand up: the office chair, and P3 on it -->
+      <g data-cap="sit-down-stand-up" class:list={['rt__part', 'rt__chair', on('sit-down-stand-up')]}>
+        <rect x="350" y="244" width="11" height="70" rx="5" fill="#1f4f7a" />
+        <rect x="350" y="309" width="50" height="10" rx="4.5" fill="#1d5f96" />
+        <path d="M376 319v25" stroke="#4a5d70" stroke-width="4" />
+        <path d="M356 351l20-7 20 7" stroke="#4a5d70" stroke-width="3" />
+        <circle cx="356" cy="355" r="3.2" fill="#4a5d70" /><circle cx="396" cy="355" r="3.2" fill="#4a5d70" />
+      </g>
+      <g class:list={['rt__person', 'rt__sitter']} data-cap-person="sit-down-stand-up computer-work">
+        <g class="rt__pose rt__pose--stand" set:html={figure(stander)} />
+        <g class="rt__pose rt__pose--lower" set:html={figure(lowering)} />
+        <g class="rt__pose rt__pose--sit" set:html={figure(sitter)} />
+      </g>
+
+      <!-- the desk top, the screen (lines type across it), keyboard, a mug -->
+      <g data-cap="computer-work" class:list={['rt__part', on('computer-work')]}>
+        <rect x="392" y="282" width="194" height="11" rx="3.5" fill="url(#rt-wood)" stroke="#bc9f76" stroke-width="1" />
+        <path d="M500 266v16M486 282h28" stroke="#5e7287" stroke-width="4.5" />
+        <rect x="460" y="218" width="80" height="50" rx="5" fill="url(#rt-screen)" stroke="#5e7287" stroke-width="2" />
+        <path class="rt__type rt__type--1" d="M470 232h30" stroke="#9cc9ec" stroke-width="3" />
+        <path class="rt__type rt__type--2" d="M470 243h44" stroke="#9cc9ec" stroke-width="3" />
+        <path class="rt__type rt__type--3" d="M470 254h22" stroke="#f59e0b" stroke-width="3" />
+        <rect x="422" y="278" width="36" height="4.5" rx="2" fill="#8a9cb0" />
+        <path d="M570 270h11v11a3 3 0 0 1-3 3h-5a3 3 0 0 1-3-3z" fill="#c2703d" />
+        <path d="M581 273h2a3 3 0 0 1 0 6h-2" stroke="#c2703d" stroke-width="1.6" />
+      </g>
+
+      <!-- posture and enter / exit: P7 walks in through the door -->
+      <g class="rt__person rt__walker" data-cap-person="posture enter-exit">
+        <g class="rt__walk">
+          <g set:html={figure(walker)} />
+          <g class:list={['rt__halo', on('posture')]} data-cap="posture"><HudBox {...BOXES['posture']} s={0.72} W={640} /></g>
+          <g class:list={['rt__halo', on('enter-exit')]} data-cap="enter-exit"><HudBox {...BOXES['enter-exit']} s={0.72} W={640} /></g>
+        </g>
+      </g>
+
+      <!-- phone use: P4 looks down at a phone; its screen lights up -->
+      <g class="rt__person rt__reader" data-cap-person="phone-use">
+        <g set:html={figure(reader)} />
+        <rect x={reader.pts[9][0] - 6} y={reader.pts[9][1] - 11} width="12" height="18" rx="2.6" class="rt__phone" />
+      </g>
+
+      <!-- phone calls: P5 by the window, phone at the ear, the call in waves -->
+      <g class="rt__person rt__caller" data-cap-person="phone-calls">
+        <g set:html={figure(caller)} />
+        <rect x={caller.pts[9][0] - 3} y={caller.pts[9][1] - 9} width="8" height="14" rx="2" class="rt__phone" />
+        <path class="rt__wave rt__wave--1" d={`M${ear[0] + 7} ${ear[1] - 7}a9 9 0 0 1 0 14`} stroke-width="2" />
+        <path class="rt__wave rt__wave--2" d={`M${ear[0] + 12} ${ear[1] - 12}a15 15 0 0 1 0 24`} stroke-width="2" />
+      </g>
+
+      <!-- the monitor's mark on whoever is in focus (the walker carries his own, above) -->
+      {(['phone-use', 'sit-down-stand-up', 'computer-work', 'phone-calls'] as const).map((id) => (
+        <g class:list={['rt__halo', on(id)]} data-cap={id}><HudBox {...BOXES[id]} s={0.72} W={640} /></g>
+      ))}
+
+      <!-- the spots: a marker per capability; the one in focus fills, its ring runs out the time and
+           a dashed halo turns round it -->
+      {caps.map((c) => {
+        const [x, y] = SPOTS[c.id] ?? [0, 0];
+        return (
+          <g class:list={['rt__spot', tone(c.data.scored), on(c.id)]} data-cap={c.id} data-spot={c.id} transform={`translate(${x} ${y})`}>
+            <circle r="17" class="rt__radar" />
+            <circle r="25" class="rt__orbit" />
+            <circle r="20" class="rt__ring" pathLength="1" />
+            <circle r="15.5" class="rt__dot" />
+            <g transform="translate(-9 -9)"><Icon name={ICON[c.id as keyof typeof ICON] ?? 'check'} size={18} /></g>
+          </g>
+        );
+      })}
+    </svg>
+
+    <div class="rt__bar js-only">
+      <div class="rt__tabs" role="tablist" aria-label="Six things it tells apart">
+        {caps.map((c, i) => (
+          <button class:list={['rt__tab', tone(c.data.scored)]} type="button" role="tab" id={`rt-tab-${c.id}`} aria-controls={`cap-${c.id}`}
+            aria-selected={i === 0 ? 'true' : 'false'} tabindex={i === 0 ? 0 : -1} data-cap={c.id}>
+            <Icon name={ICON[c.id as keyof typeof ICON] ?? 'check'} size={16} />
+            <span>{c.data.short}</span>
+            <i class="rt__progress" aria-hidden="true"><b></b></i>
+          </button>
+        ))}
+      </div>
+      <button class="rt__pause" type="button" aria-pressed="false" aria-label="Pause the tour">
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path class="i-pause" d="M8 5v14M16 5v14" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" /><path class="i-play" d="M8 5l11 7-11 7z" fill="currentColor" /></svg>
+      </button>
+    </div>
+    <p class="rt__hint js-only" aria-hidden="true"><span class="rt__tap"></span>Tap a spot in the room</p>
+  </div>
+
+  <div class="rt__cards">
+    {caps.map((c, i) => {
+      const [time, who, what, len] = ROW[c.id] ?? ['', '', '', ''];
+      const score = c.data.evidence ? SCORE_BARS[c.data.evidence] : undefined;
+      return (
+        <article class:list={['rt__card', tone(c.data.scored), { 'is-active': i === 0 }]} id={`cap-${c.id}`} role="tabpanel" aria-labelledby={`rt-title-${c.id}`} data-panel={c.id}>
+          <div class="rt__meta">
+            <span class="rt__ico" aria-hidden="true"><Icon name={ICON[c.id as keyof typeof ICON] ?? 'check'} size={20} /></span>
+            <span class="rt__status">{SCORED_LABEL[c.data.scored]}</span>
+            <span class="rt__set">{c.id === 'enter-exit' && c.data.status === 'default' ? 'On by default for videos' : statusLabel(c.data.status, c.data.flag)}</span>
+          </div>
+          <h3 id={`rt-title-${c.id}`}>{c.data.title}</h3>
+          <p class="rt__tag">{c.data.tagline}</p>
+          <div class="rt__row">
+            <span class="sr-only">Example line of the list: {time}, {who}, {what.replace(/^[▶▼] /, '')}{len ? `, ${len}` : ''}</span>
+            <span class="rt__row-k" aria-hidden="true">Written down as</span>
+            <code class="rt__type-line" aria-hidden="true"><span>{time}</span><span>{who}</span><span class:list={{ 'is-moment': what.startsWith('▶') || what.startsWith('▼') }}>{what}</span>{len && <span>{len}</span>}</code>
+          </div>
+          {score ? (
+            <figure class="rt__score">
+              <figcaption>{score.caption}</figcaption>
+              {score.bars.map(([label, v]) => (
+                <div class="rt__srow">
+                  <span class="rt__srow-l">{label}</span>
+                  <span class="rt__track" aria-hidden="true"><b style={`--v:${v}`}></b></span>
+                  <span class="rt__srow-v">{v.toFixed(3)}</span>
+                </div>
+              ))}
+            </figure>
+          ) : null}
+          <details class="rt__more">
+            <summary><span>Where it stops, and what it uses</span><span class="chev" aria-hidden="true"></span></summary>
+            <div class="rt__more-body">
+              <h4>Where it stops</h4>
+              <ul>{c.data.stops.map((u) => <li set:html={rich(u)} />)}</ul>
+              <h4>What it uses</h4>
+              <ul>{c.data.uses.map((u) => <li set:html={rich(u)} />)}</ul>
+              <h4>Technical detail</h4>
+              <p set:html={rich(c.data.evidence ? SCORE_LINE[c.data.evidence] : c.data.evidenceNote)} />
+            </div>
+          </details>
+        </article>
+      );
+    })}
+  </div>
+</div>
+
+<script>
+  // the tour: one capability at a time, 6 s each, only while the room is on screen and nobody is
+  // pointing at it, typing in it or has picked a spot; never under reduced motion
+  for (const tour of document.querySelectorAll<HTMLElement>('[data-tour]')) {
+    const tabs = [...tour.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+    const ids = tabs.map((t) => t.dataset.cap!);
+    const panels = ids.map((id) => tour.querySelector<HTMLElement>(`[data-panel="${id}"]`)!);
+    const pause = tour.querySelector<HTMLButtonElement>('.rt__pause')!;
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const D = 7000;
+    let index = 0, elapsed = 0, last = performance.now();
+    let visible = false, hovered = false, focused = false, stopped = still;
+    pause.hidden = still;
+    tour.classList.toggle('is-auto', !still);
+
+    const progress = () => {
+      const p = Math.min(1, elapsed / D);
+      tabs.forEach((t, i) => t.style.setProperty('--p', i === index ? String(stopped ? 1 : p) : '0'));
+      tour.style.setProperty('--p', String(stopped ? 1 : p));
+    };
+    const show = (i: number, focus = false) => {
+      index = (i + ids.length) % ids.length;
+      const id = ids[index];
+      tour.dataset.active = id;
+      tabs.forEach((t, k) => { t.setAttribute('aria-selected', String(k === index)); t.tabIndex = k === index ? 0 : -1; });
+      panels.forEach((p, k) => p.classList.toggle('is-active', k === index));
+      tour.querySelectorAll<SVGElement>('[data-cap]').forEach((el) => el.classList.toggle('is-on', el.dataset.cap === id));
+      tour.querySelectorAll<SVGElement>('[data-cap-person]').forEach((el) => el.classList.toggle('is-on', (el.dataset.capPerson ?? '').split(' ').includes(id)));
+      // replay the acting and the typed line for the new one
+      tour.classList.remove('is-playing'); void tour.offsetWidth; tour.classList.add('is-playing');
+      elapsed = 0;
+      progress();
+      if (focus) tabs[index].focus();
+      const bar = tabs[index].parentElement!;
+      if (bar.scrollWidth > bar.clientWidth) bar.scrollTo({ left: tabs[index].offsetLeft - 8, behavior: still ? 'auto' : 'smooth' });
+    };
+    const stop = () => { stopped = true; tour.classList.remove('is-auto'); pause.setAttribute('aria-pressed', 'true'); progress(); };
+    const pick = (i: number, focus = false) => { tour.classList.add('is-touched'); stop(); show(i, focus); };
+
+    tabs.forEach((t, i) => {
+      t.addEventListener('click', () => pick(i));
+      t.addEventListener('keydown', (e) => {
+        const k = e.key;
+        if (k === 'ArrowRight' || k === 'ArrowDown') { e.preventDefault(); pick(index + 1, true); }
+        else if (k === 'ArrowLeft' || k === 'ArrowUp') { e.preventDefault(); pick(index - 1, true); }
+        else if (k === 'Home') { e.preventDefault(); pick(0, true); }
+        else if (k === 'End') { e.preventDefault(); pick(ids.length - 1, true); }
+      });
+    });
+    tour.querySelectorAll<SVGElement>('[data-spot]').forEach((spot) => spot.addEventListener('click', () => pick(ids.indexOf(spot.dataset.spot!))));
+    pause.addEventListener('click', () => {
+      if (stopped && !still) { stopped = false; tour.classList.add('is-auto'); pause.setAttribute('aria-pressed', 'false'); elapsed = 0; }
+      else stop();
+    });
+    // hover and keyboard focus each hold the tour on their own: a pointer passing over must not
+    // release a tour that keyboard focus is holding (WCAG 2.4.3)
+    tour.addEventListener('pointerenter', () => { hovered = true; });
+    tour.addEventListener('pointerleave', () => { hovered = false; });
+    tour.addEventListener('focusin', () => { focused = true; });
+    tour.addEventListener('focusout', (e) => { if (!tour.contains(e.relatedTarget as Node)) focused = false; });
+    // opening a card's details means someone is reading: the tour stops
+    tour.querySelectorAll<HTMLDetailsElement>('.rt__more').forEach((d) => d.addEventListener('toggle', () => { if (d.open) stop(); }));
+    new IntersectionObserver(([e]) => { visible = e.isIntersecting; tour.classList.toggle('is-visible', visible); }, { threshold: 0.35 }).observe(tour);
+
+    const tick = (t: number) => {
+      const dt = t - last; last = t;
+      if (!stopped && visible && !hovered && !focused) {
+        elapsed += dt;
+        if (elapsed >= D) show(index + 1); else progress();
+      }
+      requestAnimationFrame(tick);
+    };
+    show(0);
+    requestAnimationFrame(tick);
+  }
+</script>
+
+<style>
+  .rt { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: clamp(1.25rem, 2.5vw, 2rem); align-items: start; margin-bottom: clamp(2.5rem, 2rem + 2vw, 3.5rem); }
+
+  /* the stage: the room on a soft card */
+  .rt__stage {
+    position: relative; padding: clamp(0.9rem, 0.6rem + 1vw, 1.4rem); border-radius: var(--radius-xl);
+    background: linear-gradient(180deg, #fff, var(--bg));
+    box-shadow: var(--sh-2);
+  }
+  .rt__room { display: block; width: 100%; height: auto; overflow: visible; filter: drop-shadow(0 12px 24px rgb(10 22 34 / 0.08)); }
+  .rt__view { stroke: rgb(var(--primary-rgb) / 0.26); }
+  .rt__zone { stroke: #b9c7d4; transition: stroke 400ms ease; }
+  .rt__door.is-on .rt__zone { stroke: var(--amber); }
+  .rt__part { transition: filter 400ms ease; }
+  .rt__part.is-on { filter: drop-shadow(0 0 10px rgb(245 158 11 / 0.35)); }
+  .rt__phone { fill: #fff; stroke: #5e7287; stroke-width: 1.6; transition: fill 300ms ease; }
+  .rt__type, .rt__wave { opacity: 0; }
+  .rt__wave { stroke: #6d28d9; }
+
+  /* people: a soft body, the monitor's skeleton and joints on top; the one in focus takes its
+     box colour (posture palette: walking orange, standing violet, sitting blue, moments amber) */
+  @property --sil { syntax: '<color>'; inherits: true; initial-value: #dfe7ef; }
+  @property --bone { syntax: '<color>'; inherits: true; initial-value: #7f92a6; }
+  .rt__person { --sil: #dfe7ef; --bone: #7f92a6; transition: --sil 450ms ease, --bone 450ms ease; }
+  .rt__person :global(.rt__torso) { fill: var(--sil); stroke: var(--sil); stroke-width: 7; stroke-linejoin: round; }
+  .rt__person :global(.rt__sil) { fill: none; stroke: var(--sil); stroke-width: 10; stroke-linecap: round; stroke-linejoin: round; }
+  .rt__person :global(.rt__head) { fill: var(--sil); stroke: var(--bone); stroke-width: 2; }
+  .rt__person :global(.rt__bone) { fill: none; stroke: var(--bone); stroke-width: 2.4; stroke-linecap: round; }
+  .rt__person :global(.rt__joint) { fill: #fff; stroke: var(--bone); stroke-width: 1.4; }
+  .rt[data-active='posture'] .rt__walker { --sil: #fbd5c2; --bone: #c2410c; }
+  .rt[data-active='enter-exit'] .rt__walker { --sil: #fde3b4; --bone: #b45309; }
+  .rt[data-active='sit-down-stand-up'] .rt__sitter { --sil: #fde3b4; --bone: #b45309; }
+  .rt[data-active='computer-work'] .rt__sitter { --sil: #cddff4; --bone: #1d5f96; }
+  .rt[data-active='phone-use'] .rt__reader { --sil: #e4d9fd; --bone: #6d28d9; }
+  .rt[data-active='phone-calls'] .rt__caller { --sil: #e4d9fd; --bone: #6d28d9; }
+
+  /* the three poses of P3: sitting unless "sit down" is acting it out */
+  .rt__pose { opacity: 0; }
+  .rt__pose--sit { opacity: 1; }
+
+  /* the monitor's mark: shown for the one in focus, its outline marching like a live tracker */
+  .rt__halo { opacity: 0; transition: opacity 350ms ease; }
+  .rt__halo.is-on { opacity: 1; }
+  .rt__halo :global(.hud-box > rect:first-child) { stroke-dasharray: 7 6; stroke-opacity: 0.9; }
+
+  /* the spots */
+  .rt__spot { cursor: pointer; }
+  .rt__dot { fill: #fff; stroke: var(--t-edge); stroke-width: 1.6; transition: fill 300ms ease, stroke 300ms ease; filter: drop-shadow(0 4px 8px rgb(10 22 34 / 0.12)); }
+  .rt__spot :global(svg) { color: var(--t-ink); transition: color 300ms ease; }
+  .rt__spot.is-on .rt__dot { fill: var(--t-ink); stroke: var(--t-ink); }
+  .rt__spot.is-on :global(svg) { color: #fff; }
+  .rt__radar { fill: none; stroke: var(--t); stroke-width: 1.6; opacity: 0; transform-box: fill-box; transform-origin: center; }
+  .rt__ring { fill: none; stroke: var(--t); stroke-width: 2.6; stroke-dasharray: 1 1; stroke-dashoffset: calc(1 - var(--p, 0)); opacity: 0; transform: rotate(-90deg); transform-box: fill-box; transform-origin: center; }
+  .rt.is-auto .rt__spot.is-on .rt__ring { opacity: 1; }
+  .rt__orbit { fill: none; stroke: var(--t); stroke-width: 1.4; stroke-dasharray: 3 5; opacity: 0; transform-box: fill-box; transform-origin: center; transition: opacity 300ms ease; }
+  .rt__spot.is-on .rt__orbit { opacity: 0.85; }
+  .rt__spot:hover .rt__dot { stroke: var(--t); }
+
+  /* the bar: tabs with their progress, the pause button */
+  .rt__bar { display: flex; align-items: center; gap: 0.6rem; margin-top: 0.75rem; }
+  .rt__tabs { flex: 1; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0.35rem; min-width: 0; }
+  .rt__tab {
+    position: relative; overflow: hidden; display: grid; justify-items: center; gap: 0.25rem; min-height: 64px; padding: 0.55rem 0.3rem 0.65rem;
+    border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); color: var(--text-2); cursor: pointer;
+    font: 600 0.75rem/1.2 var(--font-sans); text-align: center; transition: background-color 250ms ease, border-color 250ms ease, color 250ms ease, transform 250ms var(--ease);
+  }
+  .rt__tab :global(svg) { color: var(--t-ink); }
+  .rt__tab:hover { border-color: var(--t-edge); transform: translateY(-1px); }
+  .rt__tab[aria-selected='true'] { background: var(--t-ink); border-color: var(--t-ink); color: #fff; }
+  .rt__tab[aria-selected='true'] :global(svg) { color: #fff; }
+  .rt__progress { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: transparent; }
+  .rt__progress b { display: block; height: 100%; background: var(--t-hell); transform-origin: left; transform: scaleX(var(--p, 0)); }
+  .rt__pause {
+    flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--border);
+    background: var(--surface); color: var(--text); cursor: pointer; transition: background-color 200ms ease;
+  }
+  .rt__pause:hover { background: var(--bg-tint); }
+  .rt__pause .i-play { display: none; }
+  .rt__pause[aria-pressed='true'] .i-play { display: block; }
+  .rt__pause[aria-pressed='true'] .i-pause { display: none; }
+  .rt__hint { display: inline-flex; align-items: center; gap: 1rem; margin: 0.65rem 0 0; font-size: 0.8125rem; color: var(--muted); }
+  .rt__tap { position: relative; width: 12px; height: 12px; border-radius: 50%; background: var(--primary); }
+  .rt.is-touched .rt__hint { visibility: hidden; }
+
+  /* the card: one capability at a time; without JS all six stack */
+  .rt__cards { min-width: 0; display: grid; gap: 1rem; align-self: center; }
+  :global(.js) .rt__card:not(.is-active) { display: none; }
+  .rt__card {
+    display: grid; gap: 0.9rem; padding: clamp(1.25rem, 1rem + 1vw, 1.75rem); border-radius: var(--radius-lg);
+    background: var(--surface); border: 1px solid var(--border);
+  }
+  .rt__meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.65rem; }
+  .rt__ico { display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--radius-sm); background: var(--t-soft); color: var(--t-ink); }
+  .rt__status { padding: 0.2rem 0.65rem; border-radius: 999px; background: var(--t-soft); color: var(--t-ink); border: 1px solid var(--t-edge); font-size: 0.75rem; font-weight: 700; letter-spacing: 0.02em; }
+  .rt__set { font-size: 0.875rem; color: var(--muted); }
+  .rt__card h3 { font-family: var(--font-display); font-size: clamp(1.5rem, 1.25rem + 0.8vw, 1.85rem); font-weight: 600; line-height: 1.15; letter-spacing: -0.01em; }
+  .rt__tag { color: var(--text-2); font-size: 1rem; max-width: 40ch; }
+  .rt__row { display: grid; gap: 0.3rem; padding: 0.7rem 0.85rem; border-radius: var(--radius-sm); background: var(--bg); border: 1px dashed #c9d4de; }
+  .rt__row-k { font-size: 0.75rem; font-weight: 600; color: var(--muted); }
+  .rt__type-line { display: flex; flex-wrap: wrap; gap: 0.25rem 0.9rem; padding: 0; background: none; font-family: var(--font-mono); font-size: 0.875rem; color: var(--text); white-space: nowrap; }
+  .rt__type-line span:first-child { color: var(--text-2); }
+  .rt__type-line .is-moment { color: var(--accent-text); font-weight: 700; }
+
+  /* the score as two 0–1 bars, the same track as the results section */
+  .rt__score { margin: 0; display: grid; gap: 0.5rem; }
+  .rt__score figcaption { font-size: 0.8125rem; font-weight: 600; color: var(--text-2); }
+  .rt__srow { display: grid; grid-template-columns: minmax(0, 11.5rem) minmax(0, 1fr) 3.2rem; align-items: center; gap: 0.75rem; font-size: 0.875rem; color: var(--text-2); }
+  .rt__track { height: 8px; border-radius: 999px; background: var(--bg-tint); overflow: hidden; }
+  .rt__track b { display: block; height: 100%; width: calc(var(--v) * 100%); border-radius: inherit; background: var(--primary); transform-origin: left; }
+  .rt__srow-v { font-family: var(--font-mono); font-size: 0.8125rem; color: var(--text); text-align: right; }
+
+  .rt__more { border-top: 1px solid var(--border); padding-top: 0.25rem; }
+  .rt__more summary { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 44px; cursor: pointer; list-style: none; font-weight: 700; font-size: 0.9375rem; color: var(--primary-dark); }
+  .rt__more summary::-webkit-details-marker { display: none; }
+  .rt__more .chev { width: 8px; height: 8px; flex: none; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); transition: transform var(--t-state) var(--ease-out-expo); }
+  .rt__more[open] .chev { transform: rotate(-135deg); }
+  .rt__more-body { display: grid; gap: 0.5rem; padding-bottom: 0.25rem; font-size: 0.9375rem; color: var(--text-2); }
+  .rt__more-body h4 { margin: 0.4rem 0 0; font-family: var(--font-sans); font-size: 0.8125rem; font-weight: 700; color: var(--text); }
+  .rt__more-body ul { margin: 0; padding-left: 1.1rem; display: grid; gap: 0.35rem; }
+
+  /* ---- motion: only with motion allowed, only while the room is on screen */
+  @media (prefers-reduced-motion: no-preference) {
+    .rt.is-visible .rt__spot:not(.is-on) .rt__radar { animation: rt-radar 2.4s ease-out 3; }
+    .rt.is-auto.is-visible .rt__halo.is-on :global(.hud-box > rect:first-child) { animation: rt-march 1s linear infinite; }
+    .rt.is-auto.is-visible .rt__spot.is-on .rt__orbit { animation: rt-orbit 18s linear infinite; }
+    .rt.is-auto.is-visible .rt__plant { transform-box: fill-box; transform-origin: 50% 100%; animation: rt-sway 6s ease-in-out infinite alternate; }
+    .rt__halo.is-on { animation: rt-lock 600ms var(--ease-out-expo) both; }
+    .rt.is-auto.is-visible:not(.is-touched) .rt__tap::after { content: ''; position: absolute; inset: -6px; border-radius: 50%; border: 2px solid var(--primary); animation: rt-radar 1.8s ease-out 4; }
+
+    /* enter / exit: P7 comes in through the door */
+    .rt.is-playing.is-visible[data-active='enter-exit'] .rt__walk { animation: rt-enter 2.6s var(--ease) both; }
+    /* posture: P7 keeps walking (a small step bob) */
+    .rt.is-playing.is-visible[data-active='posture'] .rt__walk { animation: rt-bob 700ms ease-in-out 6 alternate; }
+    /* sit down: P3 stands, lowers, sits */
+    .rt.is-playing.is-visible[data-active='sit-down-stand-up'] .rt__pose--stand { animation: rt-pose-a 3s both; }
+    .rt.is-playing.is-visible[data-active='sit-down-stand-up'] .rt__pose--lower { animation: rt-pose-b 3s both; }
+    .rt.is-playing.is-visible[data-active='sit-down-stand-up'] .rt__pose--sit { animation: rt-pose-c 3s both; }
+    /* phone use: the screen lights up */
+    .rt.is-playing.is-visible[data-active='phone-use'] .rt__person.is-on .rt__phone { animation: rt-glow 1.6s ease-in-out 3; }
+    /* calls: the call in waves */
+    .rt.is-playing.is-visible[data-active='phone-calls'] .rt__wave { animation: rt-wave 1.4s ease-out 3; }
+    .rt.is-playing.is-visible[data-active='phone-calls'] .rt__wave--2 { animation-delay: 0.25s; }
+    /* computer work: lines type across the screen */
+    .rt.is-playing.is-visible[data-active='computer-work'] .rt__type { opacity: 1; animation: rt-type 2.4s steps(8, end) 2 forwards; }
+    .rt.is-playing.is-visible[data-active='computer-work'] .rt__type--2 { animation-delay: 0.4s; }
+    .rt.is-playing.is-visible[data-active='computer-work'] .rt__type--3 { animation-delay: 0.8s; }
+
+    /* the card: the photo settles, the line is typed out */
+    .rt.is-playing .rt__card.is-active .rt__type-line { animation: rt-typeline 1.1s steps(28, end) 0.25s both; }
+    .rt.is-playing .rt__card.is-active > :is(h3, .rt__tag, .rt__meta) { animation: rt-up 500ms var(--ease) both; }
+    .rt.is-playing .rt__card.is-active .rt__track b { animation: rt-grow 1s var(--ease) 0.3s both; }
+  }
+  @keyframes rt-radar { 0% { opacity: 0.8; transform: scale(1); } 100% { opacity: 0; transform: scale(1.9); } }
+  @keyframes rt-march { to { stroke-dashoffset: -26; } }
+  @keyframes rt-orbit { to { transform: rotate(360deg); } }
+  @keyframes rt-sway { from { transform: rotate(-2deg); } to { transform: rotate(2deg); } }
+  @keyframes rt-lock { from { opacity: 0; transform: scale(1.04); } to { opacity: 1; transform: none; } }
+  @keyframes rt-enter { 0% { transform: translateX(-150px); opacity: 0; } 12% { opacity: 1; } 70%, 100% { transform: none; opacity: 1; } }
+  @keyframes rt-bob { from { transform: translateY(0); } to { transform: translateY(-3px); } }
+  @keyframes rt-pose-a { 0%, 28% { opacity: 1; } 34%, 100% { opacity: 0; } }
+  @keyframes rt-pose-b { 0%, 28% { opacity: 0; } 34%, 58% { opacity: 1; } 64%, 100% { opacity: 0; } }
+  @keyframes rt-pose-c { 0%, 58% { opacity: 0; } 64%, 100% { opacity: 1; } }
+  @keyframes rt-glow { 0%, 100% { fill: #fff; } 50% { fill: #a78bfa; } }
+  @keyframes rt-wave { 0% { opacity: 0; transform: translateX(-3px); } 30% { opacity: 1; } 100% { opacity: 0; transform: translateX(4px); } }
+  @keyframes rt-type { 0% { stroke-dasharray: 0 60; } 80%, 100% { stroke-dasharray: 60 0; } }
+  @keyframes rt-grow { from { transform: scaleX(0); } to { transform: none; } }
+  @keyframes rt-typeline { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+  @keyframes rt-up { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+  @media (max-width: 1100px) {
+    .rt__tab span { font-size: 0.75rem; }
+  }
+  @media (max-width: 960px) {
+    .rt { grid-template-columns: minmax(0, 1fr); }
+  }
+  /* phones: the tabs become one row that scrolls sideways, the room stays on top */
+  @media (max-width: 700px) {
+    .rt__room :global(.hud-chip) { display: none; }
+    .rt__srow { grid-template-columns: minmax(0, 1fr) 3rem; }
+    .rt__srow .rt__track { grid-column: 1 / -1; grid-row: 2; }
+    .rt__tabs { display: flex; gap: 0.4rem; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; padding-bottom: 2px; -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 2rem), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 2rem), transparent); }
+    .rt__tabs::-webkit-scrollbar { display: none; }
+    .rt__tab { flex: none; min-width: 6.25rem; min-height: 56px; scroll-snap-align: start; }
+    .rt__tabs { padding: 6px 6px 8px; margin: -6px; scroll-padding-inline: 6px; }
+    .rt__stage { padding: 0.75rem; }
+  }
+  @media (max-width: 480px) {
+    .rt__type-line { white-space: normal; }
+  }
+</style>

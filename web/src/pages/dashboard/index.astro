@@ -1,0 +1,411 @@
+---
+/**
+ * The dashboard. One page: a dark command band (title, data origin, the plain-language
+ * summary, filters) over a white canvas of panels. Panel order follows meta/DESIGN.md
+ * "Dashboard": key figures, the over-time chart with entries and exits, the moments feed,
+ * how time was spent, time in view, cameras compared, per-person timelines, then the
+ * People table and the full event log. Every chart has a table twin.
+ */
+import Layout from '../../layouts/Layout.astro';
+import Icon from '../../components/Icon.astro';
+import { METRICS } from '../../lib/events';
+import { breadcrumbSchema } from '../../lib/schema';
+import '../../styles/dashboard.css';
+
+const peopleCols = [
+  ['person', 'Person'], ['source', 'Camera'], ['start', 'In view'], ['inview', 'Time in view'], ['', 'Posture split'],
+  ['sitting', 'Sitting'], ['standing', 'Standing'], ['walking', 'Walking'],
+  ['working', 'Working'], ['using_phone', 'Using a phone'], ['on_call', 'On a call'], ['moments', 'Moments'],
+];
+const breadcrumb = breadcrumbSchema([{ name: 'Home', path: '' }, { name: 'Dashboard', path: 'dashboard/' }], Astro.site);
+---
+<Layout
+  title="Event dashboard · Roomlog"
+  description="Open events.csv, follow a live run or try sample data: a plain summary, key figures, people over time, entries and exits, a moments feed and cameras compared."
+  path="/dashboard/"
+  tone="ink"
+  schema={[breadcrumb]}
+>
+  <div class="dash">
+    <header class="print-head" aria-hidden="true">
+      <p class="print-head__brand">Roomlog · room activity report</p>
+      <p class="print-head__meta" id="print-meta"></p>
+    </header>
+    <section class="dash-band on-ink" aria-labelledby="dash-title">
+      <div class="dash-band__bg" aria-hidden="true"><span class="dash-band__glow"></span></div>
+      <div class="container dash-band__inner">
+        <div class="dash-top">
+          <div class="dash-top__title">
+            <h1 id="dash-title">Event dashboard</h1>
+            <p class="origin" id="origin" data-origin="none">
+              <span class="origin__dot" aria-hidden="true"></span>
+              <span id="origin-text">No log loaded</span>
+            </p>
+          </div>
+          <div class="dash-top__actions">
+            <button class="btn-band" type="button" id="live-pause" aria-pressed="false" hidden>
+              <Icon name="live" /><span>Pause updates</span>
+            </button>
+            <button class="btn-band" type="button" data-action="live" id="live-option" hidden>
+              <Icon name="live" /><span>Follow live</span>
+            </button>
+            <button class="btn-band js-only" type="button" data-action="open"><Icon name="upload" /><span>Open a file</span></button>
+            <button class="btn-band js-only" type="button" data-action="sample"><Icon name="sample" /><span>Load sample data</span></button>
+            <span id="export-group" class="export-group" hidden>
+              <button class="btn-band" type="button" data-action="export"><Icon name="download" /><span>CSV</span></button>
+              <button class="btn-band" type="button" data-action="print"><Icon name="print" /><span>Report</span></button>
+            </span>
+            <input type="file" id="file" accept=".csv,text/csv" hidden />
+          </div>
+        </div>
+
+        <p class="insight" id="insight" hidden></p>
+        <!-- the run at a glance: people in view across the run, arrivals and departures marked.
+             Decorative: the sentence above and the charts below carry the same numbers -->
+        <figure class="ribbon" id="ribbon" aria-hidden="true" hidden>
+          <figcaption class="ribbon__cap">
+            <span id="ribbon-cap">People in view across the run</span>
+            <span class="ribbon__key"><i class="rib-g rib-g--enter"></i>came in <i class="rib-g rib-g--exit"></i>left</span>
+          </figcaption>
+          <div class="ribbon__plot" id="ribbon-plot"></div>
+          <div class="ribbon__axis"><span id="ribbon-start"></span><span id="ribbon-peak"></span><span id="ribbon-end"></span></div>
+        </figure>
+        <p class="live-note" id="live-note" hidden>
+          Live numbers fill in as each activity ends, so someone sitting still since they arrived is counted once
+          they next move, or when the run stops.
+        </p>
+
+        <div class="filters" id="filters" hidden>
+          <label class="field">
+            <span>Run</span>
+            <select id="f-session"></select>
+          </label>
+          <label class="field">
+            <span>Camera</span>
+            <select id="f-source"></select>
+          </label>
+          <div class="field" id="time-mode-field" hidden>
+            <span id="time-mode-label">Times</span>
+            <div class="seg-tabs seg-tabs--band" id="time-mode" role="group" aria-labelledby="time-mode-label">
+              <button type="button" data-mode="clock" aria-pressed="true">Clock time</button>
+              <button type="button" data-mode="run" aria-pressed="false">Time into run</button>
+            </div>
+          </div>
+          <p class="filters__privacy"><Icon name="lock" /> Anonymous numbers · no images or names · nothing uploaded</p>
+        </div>
+
+        <p class="alert" id="load-error" role="alert" hidden></p>
+        <p class="note" id="sample-note" hidden>
+          <Icon name="info" />
+          <span>
+            <strong>Simulated sample data</strong>, made in this tab to show the dashboard. Not a recording of anyone.
+          </span>
+        </p>
+      </div>
+    </section>
+
+    <noscript><div class="container"><p class="note">The dashboard draws the log with JavaScript. Turn it on, or open <code>events.csv</code> in a spreadsheet.</p></div></noscript>
+    <section class="container empty" id="empty" aria-labelledby="empty-title">
+      <div class="empty__live" id="empty-live" hidden>
+        <span class="pulse" aria-hidden="true"></span>
+        <p>Connected to <code id="live-path">events.db</code>. Waiting for the monitor to write its first events.</p>
+      </div>
+      <h2 id="empty-title">Three ways to see a run</h2>
+      <ol class="ways">
+        <li>
+          <span class="ways__icon"><Icon name="live" /></span>
+          <h3>Follow a run live</h3>
+          <p>Serve this page from the repository and it reads <code>events.db</code> while the monitor writes it.</p>
+          <pre><code>python serve_dashboard.py</code></pre>
+        </li>
+        <li>
+          <span class="ways__icon"><Icon name="file" /></span>
+          <h3>Open a finished run</h3>
+          <p>Pick <code>events.csv</code> from <code>../results/runs/</code>, or drop it anywhere on this page. It stays in your browser.</p>
+          <button class="btn btn-cta js-only" type="button" data-action="open"><Icon name="upload" /> Open events.csv</button>
+        </li>
+        <li>
+          <span class="ways__icon"><Icon name="sample" /></span>
+          <h3>Explore with sample data</h3>
+          <p>A simulated quarter hour on two cameras, labelled as sample data throughout.</p>
+          <button class="btn btn-outline js-only" type="button" data-action="sample">Load sample data <Icon name="arrow" /></button>
+        </li>
+      </ol>
+    </section>
+
+    <div id="board" hidden>
+      <section class="container kpis" aria-labelledby="kpi-title">
+        <h2 class="sr-only" id="kpi-title">Key figures</h2>
+        <div class="kpi-row" id="tiles"></div>
+      </section>
+
+      <nav class="container dash-nav" id="dash-nav" aria-label="Dashboard sections">
+        <ul>
+          <li><a href="#trend">Activity</a></li>
+          <li><a href="#split">Time spent</a></li>
+          <li id="nav-cameras"><a href="#sources">Cameras</a></li>
+          <li><a href="#counted">How counted</a></li>
+          <li><a href="#cams-title">Timelines</a></li>
+          <li><a href="#people-title">Visits</a></li>
+          <li><a href="#log-title">Event log</a></li>
+        </ul>
+        <span class="dash-nav__actions">
+          <button class="btn-ghost btn-sm" type="button" data-action="export"><Icon name="download" /> CSV</button>
+          <button class="btn-ghost btn-sm" type="button" data-action="print"><Icon name="print" /> Report</button>
+        </span>
+      </nav>
+
+      <div class="container dash-grid">
+        <section class="panel panel--trend" id="trend" aria-labelledby="trend-title">
+          <header class="panel__head">
+            <div class="panel__titles">
+              <h2 id="trend-title">People in view</h2>
+              <p class="panel__sub" id="trend-sub"></p>
+            </div>
+            <div class="panel__tools">
+              <label class="field field--inline" id="trend-cam-field" hidden>
+                <span class="sr-only">Camera for this chart</span>
+                <select id="trend-cam"></select>
+              </label>
+              <button class="btn-ghost btn-sm" type="button" data-twin="trend" aria-pressed="false" aria-describedby="trend-title">Table view</button>
+            </div>
+          </header>
+          <div class="seg-tabs" id="metric-tabs" role="group" aria-label="Count over time">
+            {Object.entries(METRICS).map(([key, m], i) => (
+              <button type="button" data-metric={key} aria-pressed={i === 0 ? 'true' : 'false'}>{m.short}</button>
+            ))}
+          </div>
+          <div class="twin-chart">
+            <div class="trend-chart" id="trend-chart"></div>
+            <div class="flow-head">
+              <h3>Entries and exits</h3>
+              <ul class="legend" aria-label="Legend">
+                <li><span class="swatch flow-in" aria-hidden="true"></span>Entries, above the line</li>
+                <li><span class="swatch flow-out" aria-hidden="true"></span>Exits, below</li>
+              </ul>
+            </div>
+            <div class="flow-chart" id="flow-chart"></div>
+          </div>
+          <div class="twin-table table-wrap" hidden tabindex="0" role="region" aria-label="People over time and entries and exits, as a table">
+            <table class="data" id="trend-table">
+              <caption class="sr-only">Highest count in each interval, with entries and exits</caption>
+              <thead>
+                <tr>
+                  <th scope="col" class="num">From</th><th scope="col" class="num">To</th>
+                  {Object.values(METRICS).map((m) => <th scope="col" class="num">{m.short}</th>)}
+                  <th scope="col" class="num">Entries</th><th scope="col" class="num">Exits</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="panel panel--feed" aria-label="Highlights and moments">
+          <div class="seg-tabs side-tabs" id="side-tabs" role="group" aria-label="Show">
+            <button type="button" data-side="highlights" aria-pressed="true">Highlights</button>
+            <button type="button" data-side="moments" aria-pressed="false">Moments</button>
+          </div>
+          <div class="side" id="side-highlights">
+            <h2 class="sr-only" id="hl-title">Highlights</h2>
+            <ol class="insights" id="insights" aria-labelledby="hl-title"></ol>
+          </div>
+          <div class="side" id="side-moments" hidden>
+            <h2 class="sr-only" id="feed-title">Moments</h2>
+            <p class="side__sub" id="feed-sub">Latest first</p>
+            <ol class="feed" id="feed" tabindex="0" aria-labelledby="feed-title"></ol>
+            <p class="panel__empty" id="feed-empty" hidden>No one has appeared, left, entered, exited, sat down or stood up yet.</p>
+          </div>
+        </section>
+      </div>
+
+      <div class="container dash-grid dash-grid--even">
+        <section class="panel" id="split" aria-labelledby="split-title">
+          <header class="panel__head">
+            <div class="panel__titles">
+              <h2 id="split-title">How time was spent</h2>
+              <p class="panel__sub">Share of each person’s time in view, added up</p>
+            </div>
+            <button class="btn-ghost btn-sm" type="button" data-twin="split" aria-pressed="false" aria-describedby="split-title">Table view</button>
+          </header>
+          <div class="twin-chart">
+            <div class="split-group" id="split-posture">
+              <h3>Posture</h3>
+              <ul class="legend split-legend"></ul>
+              <div class="split-rows"></div>
+            </div>
+            <div class="split-group" id="split-activity">
+              <h3>Activity <span class="muted">· one at a time</span></h3>
+              <ul class="legend split-legend"></ul>
+              <div class="split-rows"></div>
+            </div>
+          </div>
+          <div class="twin-table table-wrap" hidden tabindex="0" role="region" aria-label="How time was spent, as a table">
+            <table class="data" id="split-table">
+              <caption class="sr-only">Time and share per posture and activity</caption>
+              <thead><tr><th scope="col">Cameras</th><th scope="col">Label</th><th scope="col" class="num">Time</th><th scope="col" class="num">Share</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="panel" id="stays" aria-labelledby="stays-title">
+          <header class="panel__head">
+            <div class="panel__titles">
+              <h2 id="stays-title">How long visits lasted</h2>
+              <p class="panel__sub" id="stays-sub"></p>
+            </div>
+            <button class="btn-ghost btn-sm" type="button" data-twin="stays" aria-pressed="false" aria-describedby="stays-title">Table view</button>
+          </header>
+          <div class="twin-chart">
+            <ul class="legend">
+              <li><span class="swatch stay-left" aria-hidden="true"></span>Ended</li>
+              <li><span class="swatch stay-stayed" aria-hidden="true"></span>Still going, or the run stopped</li>
+            </ul>
+            <div class="stays-chart" id="stays-chart"></div>
+          </div>
+          <div class="twin-table table-wrap" hidden tabindex="0" role="region" aria-label="Time in view per person, as a table">
+            <table class="data" id="stays-table">
+              <caption class="sr-only">People per time-in-view range</caption>
+              <thead><tr><th scope="col">Time in view</th><th scope="col" class="num">Left view</th><th scope="col" class="num">Still in view</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+
+      <section class="container block" id="sources" aria-labelledby="sources-title" hidden>
+        <div class="panel">
+          <header class="panel__head">
+            <div class="panel__titles">
+              <h2 id="sources-title">Cameras compared</h2>
+              <p class="panel__sub">Average people in view, minute by minute into each video. Pick a camera to filter the page.</p>
+            </div>
+            <button class="btn-ghost btn-sm" type="button" data-twin="sources" aria-pressed="false" aria-describedby="sources-title">Table view</button>
+          </header>
+          <div class="twin-chart"><div class="heat" id="heat"></div></div>
+          <div class="twin-table table-wrap heat-twin" hidden tabindex="0" role="region" aria-label="Average people in view per interval, as a table">
+            <table class="data" id="heat-table">
+              <caption class="sr-only">Average people in view per interval, one column per camera</caption>
+              <thead></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+          <div class="table-wrap" tabindex="0" role="region" aria-label="Cameras compared, as a table">
+            <table class="data" id="sources-table">
+              <caption class="sr-only">One row per camera</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Camera</th><th scope="col">People in view</th><th scope="col" class="num">Recorded</th>
+                  <th scope="col" class="num">People</th><th scope="col" class="num">Most at once</th>
+                  <th scope="col" class="num">Median time in view</th><th scope="col" class="num">Seated</th>
+                  <th scope="col" class="num">At a computer</th><th scope="col" class="num">Entries · exits</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section class="container block" id="counted" aria-labelledby="counted-title">
+        <div class="panel counted">
+          <header class="panel__head">
+            <div class="panel__titles">
+              <h2 id="counted-title">How this was counted</h2>
+              <p class="panel__sub">What the numbers on this page mean, and what this log can and cannot tell you</p>
+            </div>
+          </header>
+          <dl class="counted__list" id="counted-list"></dl>
+        </div>
+      </section>
+
+      <section class="container block" aria-labelledby="cams-title">
+        <div class="block__head">
+          <div>
+            <h2 class="block__title" id="cams-title">Who was in view</h2>
+            <p class="block__lead">
+              One timeline per camera. Each row is one visit: posture on the thick bar, activity on the thin one,
+              moments as markers. Times run from the start of each video or live run.
+            </p>
+          </div>
+          <ul class="legend" aria-label="Legend">
+            <li><span class="swatch c-sitting" aria-hidden="true"></span>Sitting</li>
+            <li><span class="swatch c-standing" aria-hidden="true"></span>Standing</li>
+            <li><span class="swatch c-walking" aria-hidden="true"></span>Walking</li>
+            <li class="legend__gap"><span class="swatch swatch--thin c-working" aria-hidden="true"></span>Working</li>
+            <li><span class="swatch swatch--thin c-using-phone" aria-hidden="true"></span>Using a phone</li>
+            <li><span class="swatch swatch--thin c-on-call" aria-hidden="true"></span>On a call</li>
+            <li class="legend__gap"><span class="moment-glyph m-enter" aria-hidden="true"></span>Enter</li>
+            <li><span class="moment-glyph m-exit" aria-hidden="true"></span>Exit</li>
+            <li><span class="moment-glyph m-sit-down" aria-hidden="true"></span>Sit down</li>
+            <li><span class="moment-glyph m-stand-up" aria-hidden="true"></span>Stand up</li>
+          </ul>
+        </div>
+        <div id="cameras-host" class="cameras"></div>
+        <button class="btn-ghost more" id="cameras-more" type="button" hidden></button>
+      </section>
+
+      <section class="container block" aria-labelledby="people-title">
+        <div class="block__head">
+          <h2 class="block__title" id="people-title">People</h2>
+          <p class="muted" id="people-count"></p>
+        </div>
+        <div class="panel panel--flush table-wrap" tabindex="0" role="region" aria-label="People table">
+          <table class="data" id="people" aria-labelledby="people-title">
+            <thead>
+              <tr>
+                {peopleCols.map(([key, name]) => key
+                  ? <th scope="col" data-sort={key} class={['person', 'source'].includes(key) ? '' : 'num'}><button type="button">{name}</button></th>
+                  : <th scope="col">{name}</th>)}
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <button class="btn-ghost more" id="people-more" type="button" hidden></button>
+      </section>
+
+      <section class="container block" aria-labelledby="log-title">
+        <div class="block__head">
+          <h2 class="block__title" id="log-title">Event log</h2>
+          <p class="muted" id="log-count"></p>
+        </div>
+        <div class="log-tools">
+          <div class="chips" id="log-kinds" role="group" aria-label="Show events of kind">
+            <button type="button" data-kind="all" aria-pressed="true">All</button>
+            <button type="button" data-kind="moments" aria-pressed="false">Moments</button>
+            <button type="button" data-kind="posture" aria-pressed="false">Posture</button>
+            <button type="button" data-kind="activity" aria-pressed="false">Activity</button>
+            <button type="button" data-kind="presence" aria-pressed="false">Appeared · left</button>
+          </div>
+          <label class="field field--search">
+            <span class="sr-only">Search the event log</span>
+            <input id="log-search" type="search" placeholder="Search P3, camera…" autocomplete="off" />
+          </label>
+        </div>
+        <div class="panel panel--flush table-wrap" tabindex="0" role="region" aria-label="Event log table">
+          <table class="data" id="log" aria-labelledby="log-title">
+            <thead>
+              <tr>
+                <th scope="col" class="num">Time</th><th scope="col">Camera</th><th scope="col">Person</th>
+                <th scope="col">Kind</th><th scope="col">Event</th><th scope="col" class="num">Length</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+          <p class="log-empty muted" id="log-empty" hidden>No events match. Clear the search or pick another kind.</p>
+        </div>
+        <button class="btn-ghost more" id="log-more" type="button" hidden></button>
+      </section>
+    </div>
+
+    <div class="tip" id="tip" role="tooltip" hidden></div>
+    <div class="drop" id="drop" hidden><p><Icon name="upload" /> Drop events.csv to open it</p></div>
+    <p class="sr-only" id="announce" aria-live="polite"></p>
+  </div>
+</Layout>
+
+<script>
+  import '../../scripts/dashboard';
+</script>

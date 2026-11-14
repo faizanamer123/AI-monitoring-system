@@ -1,0 +1,88 @@
+{
+  "order": 3,
+  "short": "Enter / exit",
+  "title": "Entering and leaving",
+  "tagline": "Each arrival and departure with its time, at marked doors or, in recorded video, the picture’s edge.",
+  "status": "default",
+  "scored": "scored",
+  "evidence": "doors",
+  "motif": "doors",
+  "seo": {
+    "title": "Enter and exit detection · Roomlog",
+    "description": "How the monitor logs people entering and leaving: the frame-edge rule for video files, door zones marked once with mark_zones.py, and their MEVA scores."
+  },
+  "hero": {
+    "h1": "Entering and leaving",
+    "accent": "at a door you mark once",
+    "lead": "An enter is a new person id first seen at a door; an exit is an id that vanishes for good at one. On video files the frame edge stands in for doors. Live cameras leave that rule off, so they need door zones marked with mark_zones.py."
+  },
+  "intro": "This logs when someone comes in or leaves. You mark each door once per camera. On MEVA test video, marked doors scored far better than the edge of the picture, so mark them first on any new camera.",
+  "uses": [
+    "The person numbers: a new number may be someone arriving, and a number gone for good may be someone leaving.",
+    "The edge of the picture: someone within 5% of the border. On by default for recorded video, off for live cameras.",
+    "Doors you mark: a box drawn around each door, saved for each camera.",
+    "Rejoining: someone hidden for up to 5 seconds who reappears close by keeps their old number."
+  ],
+  "stops": [
+    "By default, a live camera with no marked doors logs no arrivals or departures, because someone close to a webcam touches the edge all the time.",
+    "Using the picture’s edge, anyone walking past a corner counts, and someone coming through a door in the middle of the view is missed.",
+    "Someone who leaves in the last few seconds of a recording is not logged as leaving. Nor is anyone still in view when it ends.",
+    "The monitor’s window never shows the marked doors, so a door marked in the wrong place does not show while it runs.",
+    "Numbers are anonymous and belong to one video: it logs that a person arrived, never who."
+  ],
+  "steps": [
+    {
+      "title": "Ignore the first second",
+      "text": "Anyone at a door or the edge in the first second was already in the room, so they do not count as entering. After that, a new id first seen at a door is an enter."
+    },
+    {
+      "title": "Wait before calling someone gone",
+      "text": "An id unseen for 5.5 s by default, the 5 s stitching gap plus half a second, is closed. If it was last seen at a door, that is an exit, timed at the last sighting."
+    },
+    {
+      "title": "Door zones replace the edge",
+      "text": "A person is at a door when their feet, or failing that the middle of their box, are inside a marked zone. Zones replace the edge rule for every camera listed in the file; unlisted cameras keep the edge."
+    },
+    {
+      "title": "Short gaps are stitched",
+      "text": "Someone hidden behind a monitor for a few seconds would come back as a new id: a departure and a stranger arriving. A new id that appears where a lost one was, within 5 s and 0.75 box heights, takes the old id back."
+    }
+  ],
+  "evidenceNote": "Scored on the same 60 MEVA clips as sitting down and standing up. The doors were marked by eye on one frame of each room. An arrival or departure counted as right if it fell within 2 seconds of a labelled one of the same kind; people were not matched. A new camera needs its own doors marked first.",
+  "commands": [
+    {
+      "comment": "Video files: the frame-edge rule is on by default",
+      "cmd": "python office_monitor.py --video clip.mp4 --show"
+    },
+    {
+      "comment": "Live camera, with doors marked by mark_zones.py",
+      "cmd": "python office_monitor.py --show --zones config/zones.yaml"
+    },
+    {
+      "comment": "A high room camera, live: turn the edge rule on anyway",
+      "cmd": "python office_monitor.py --show --enter-exit edge"
+    },
+    {
+      "comment": "No enter or exit events at all",
+      "cmd": "python office_monitor.py --video clip.mp4 --enter-exit off"
+    }
+  ],
+  "related": [
+    "sit-down-stand-up",
+    "posture"
+  ],
+  "faq": [
+    {
+      "q": "Why does my webcam log no enter or exit?",
+      "a": "The edge rule is off for live cameras, because a person close to a webcam touches the border all the time. Mark the doors once with python mark_zones.py config/zones.yaml camera0 --camera 0, then run the monitor with --zones config/zones.yaml. Camera 0 is named camera0, and zones are matched to cameras by that name."
+    },
+    {
+      "q": "How do I mark a door?",
+      "a": "Run mark_zones.py with the zones file, a camera name and the camera or a video. It shows one frame: drag a box around each door, including the floor in front, since people are judged by their feet, and press Enter after each. Esc saves. Boxes are stored as fractions of the frame, so the resolution does not matter."
+    },
+    {
+      "q": "Someone stepped out of view and came back as a new id. Why?",
+      "a": "The tracker keeps a lost person for about 6 s, and stitching re-joins a new id that appears within 5 s near where a lost one was. Gone longer, or back somewhere else, and the log shows one id leaving and a new one appearing. Ids are never matched by appearance."
+    }
+  ]
+}

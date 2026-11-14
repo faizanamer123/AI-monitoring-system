@@ -1,0 +1,11 @@
+---
+/** The label pill over a section head, as on the reference sites: one glyph, a few words. */
+import Icon from './Icon.astro';
+
+interface Props { icon: Parameters<typeof Icon>[0]['name']; class?: string }
+const { icon, class: cls } = Astro.props;
+---
+<p class:list={['eyebrow', cls]}>
+  <span class="eyebrow__glyph" aria-hidden="true"><Icon name={icon} size={13} /></span>
+  <slot />
+</p>

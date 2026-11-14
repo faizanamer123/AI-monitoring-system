@@ -1,0 +1,76 @@
+{
+  "order": 4,
+  "short": "Phone use",
+  "title": "Using a phone",
+  "tagline": "A phone near a wrist, away from the head. Optionally, a hand on the phone as well.",
+  "status": "default",
+  "scored": "scored",
+  "evidence": "phone",
+  "motif": "phone",
+  "seo": {
+    "title": "Phone use detection · Roomlog",
+    "description": "How the monitor spots phone use from a phone box near a wrist, what the opt-in hand detector adds, and how both settings scored on MEVA footage."
+  },
+  "hero": {
+    "h1": "Using a phone",
+    "accent": "a phone at the wrist, not the ear",
+    "lead": "A phone near a person's wrist, and not at their head, means using_phone: texting or scrolling. Pose wrists decide by default. The opt-in --hands flag runs the project's own hand detector and also requires a hand on the phone; on MEVA that cut false alarms by about a third and missed a little more."
+  },
+  "intro": "Phone use is logged alongside posture, so a person can be sitting and on their phone at once. A phone beats a computer: someone texting at their desk counts as using a phone, never as working.",
+  "uses": [
+    "A standard object finder that spots phones about three times a second and remembers each one for 2 seconds.",
+    "The person’s wrists: the phone must be close to one of them.",
+    "Optional for low-resolution video: it enlarges the area around each person before searching, so a phone that looks tiny in the picture becomes visible.",
+    "Optional hand check: the project’s own hand detector, run only around people with a phone nearby."
+  ],
+  "stops": [
+    "About half of the labelled phone use on MEVA went unreported, with or without the hand check.",
+    "A phone covered by the hand that holds it, or too small to spot, is not seen at all.",
+    "The scores come from the optional search around each person. The default search of the whole picture has not been measured for phones yet.",
+    "The test matched reports by kind and time, not by person, so in a crowded room one person’s report can be credited to someone else.",
+    "The hand check only looks where a phone was found, so with object finding turned off it does nothing."
+  ],
+  "steps": [
+    {
+      "title": "Find phones near the person",
+      "text": "The object detector looks for COCO's cell phone class. A phone belongs to a person if its centre lies inside their box, widened by a quarter of its size on each side."
+    },
+    {
+      "title": "Check the head first",
+      "text": "A phone at the head with a wrist raised to it is a call, which outranks phone use. Only a phone that fails that test is checked against the wrists."
+    },
+    {
+      "title": "Phone at a wrist",
+      "text": "If the phone's centre is within 0.6 torso lengths of either wrist, the person is using a phone. When the torso is hidden, a third of the box height stands in for a torso length."
+    },
+    {
+      "title": "With --hands, a hand too",
+      "text": "The hand detector runs on a crop around each person with a phone nearby. The phone must then touch a detected hand as well as sit near a wrist. Without --hands, wrists alone decide."
+    },
+    {
+      "title": "Vote over 1.5 s",
+      "text": "The label is voted over 1.5 s, so one frame where a hand covers the phone does not end it. A gap longer than 3 s does: activities are held through 3 s of no activity, posture through 10 s."
+    }
+  ],
+  "evidenceNote": "Scored on 60 MEVA clips with 469 labelled stretches of phone use, searching for phones around each person. A reported stretch counted as right if it overlapped a labelled one. The bars compare the default wrist check with the optional hand check. With the hand check, more reports were right, fewer real ones were found and the overall score barely moved: fewer false alarms, more misses.",
+  "commands": [
+    { "comment": "720p or sharper camera: phones are found in the whole frame", "cmd": "python office_monitor.py --show" },
+    { "comment": "Low-resolution video: search each person's crop instead", "cmd": "python office_monitor.py --video clip.mp4 --objects person --show" },
+    { "comment": "Opt-in: also require a detected hand on the phone", "cmd": "python office_monitor.py --video clip.mp4 --objects person --hands --show" }
+  ],
+  "related": ["phone-calls", "computer-work"],
+  "faq": [
+    {
+      "q": "Should I turn on --hands?",
+      "a": "If false alarms bother you more than misses, yes. On MEVA it cut false phone alarms by about a third and missed a little more real phone use. It adds a hand-detector pass for each person with a phone nearby, a few times a second, and costs nothing in rooms without phones."
+    },
+    {
+      "q": "My camera is 320×240. Will it see phones?",
+      "a": "Pass --objects person. At that size a phone is 5 to 10 pixels across and a whole-frame pass misses it; each person's crop, enlarged to the model's input size, makes it 30 to 60 pixels. It costs one detector pass per person instead of one per frame. The MEVA phone scores were measured this way."
+    },
+    {
+      "q": "Does it know what is on the screen?",
+      "a": "No. It sees a phone box and body keypoints, never the screen. Anything done with a phone held at a wrist, away from the head, counts the same, and the log simply calls it using_phone."
+    }
+  ]
+}

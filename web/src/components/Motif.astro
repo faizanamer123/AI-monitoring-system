@@ -1,0 +1,257 @@
+---
+/**
+ * Page and card illustrations, drawn in the monitor's own vocabulary on the ink
+ * background. Decorative: aria-hidden; the page text says it all.
+ */
+import Figure from './Figure.astro';
+
+export type MotifName =
+  | 'posture' | 'sit-stand' | 'doors' | 'phone' | 'call' | 'desk'
+  | 'pipeline' | 'scoring' | 'privacy' | 'timeline' | 'terminal' | 'check' | 'hub';
+
+interface Props { name: MotifName; class?: string; animate?: boolean; /** fill a wide frame, cropping top and bottom */ crop?: boolean }
+const { name, class: className, animate = true, crop = false } = Astro.props;
+const floor = 262;
+---
+<svg class:list={['motif', className, { 'motif--play': animate }]} viewBox="0 0 480 320" preserveAspectRatio={crop ? 'xMidYMid slice' : 'xMidYMid meet'} aria-hidden="true" focusable="false">
+  <defs>
+    <linearGradient id={`m-wall-${name}`} x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#15233b" /><stop offset="1" stop-color="#0e182b" />
+    </linearGradient>
+  </defs>
+  {name !== 'terminal' && (
+    <>
+      <rect width="480" height="320" fill={`url(#m-wall-${name})`} />
+      <g stroke="#fff" stroke-opacity="0.05"><path d={`M0 ${floor + 6}H480`} /><path d="M120 0V320M240 0V320M360 0V320M0 80H480M0 160H480" stroke-opacity="0.025" /></g>
+    </>
+  )}
+
+  {name === 'posture' && (
+    <>
+      <path d={`M88 ${floor - 30}h44M124 ${floor - 30}v-42M94 ${floor - 30}v34M128 ${floor - 30}v34`} stroke="#2a3a55" stroke-width="5" stroke-linecap="round" />
+      <Figure pose="sitting" x={122} y={floor - 34} scale={1.1} label="P1 sitting" i={0} />
+      <Figure pose="standing" x={246} y={floor - 56} scale={1.1} label="P2 standing" i={1} />
+      <Figure pose="walking" x={378} y={floor - 56} scale={1.1} label="P3 walking" i={2} />
+    </>
+  )}
+
+  {name === 'sit-stand' && (
+    <>
+      <Figure pose="standing" x={150} y={floor - 60} scale={1.2} ghost i={0} />
+      <path class="m-arrow" d="M200 150 C 240 120, 270 130, 292 150" fill="none" stroke="#f59e0b" stroke-width="2.4" stroke-dasharray="5 5" />
+      <path d="M286 142l8 9-11 3" fill="none" stroke="#f59e0b" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+      <path d={`M300 ${floor - 30}h50M342 ${floor - 30}v-46M308 ${floor - 30}v34M346 ${floor - 30}v34`} stroke="#2a3a55" stroke-width="5" stroke-linecap="round" />
+      <Figure pose="sitting" x={340} y={floor - 34} scale={1.2} label="P4 sitting" flash="SIT DOWN" i={1} />
+    </>
+  )}
+
+  {name === 'doors' && (
+    <>
+      <rect x="330" y="96" width="76" height={floor - 90} rx="3" fill="#0d1729" stroke="#fff" stroke-opacity="0.08" />
+      <rect class="m-zone" x="314" y="86" width="108" height={floor - 66} rx="4" fill="#f59e0b" fill-opacity="0.06" stroke="#f59e0b" stroke-opacity="0.6" stroke-dasharray="6 5" />
+      <text class="m-zone-label" x="318" y="78">door zone</text>
+      <Figure pose="walking" x={346} y={floor - 56} scale={1.15} mirror label="P7 walking" i={0} />
+      <g class="m-card" transform="translate(40 120)">
+        <rect width="190" height="74" rx="10" fill="#070c16" fill-opacity="0.85" stroke="#fff" stroke-opacity="0.12" />
+        <text class="m-mono" x="14" y="28" fill="#8fa1b6">00:14.6</text>
+        <text class="m-mono" x="80" y="28" fill="#dbe4ee">P7</text>
+        <path d="M110 19l9 5-9 5z" fill="#f59e0b" />
+        <text class="m-mono" x="126" y="28" fill="#dbe4ee">enter</text>
+        <text class="m-mono m-small" x="14" y="54" fill="#8fa1b6">appeared in a door zone</text>
+      </g>
+    </>
+  )}
+
+  {name === 'phone' && (
+    <>
+      <Figure pose="phoneInHand" x={240} y={floor - 62} scale={1.35} label="P2 standing | using a phone" i={0} />
+      <rect x="235" y="140" width="11" height="18" rx="2" fill="#cbd5e1" />
+      <g class="m-obj">
+        <rect x="231" y="136" width="19" height="26" fill="none" stroke="#fde047" stroke-width="1.3" />
+        <text x="140" y="152">cell phone</text>
+        <path d="M206 149h22" stroke="#fde047" stroke-width="1" />
+        <rect x="236" y="153" width="22" height="16" fill="none" stroke="#fde047" stroke-width="1.3" />
+        <text x="268" y="166">hand</text>
+      </g>
+    </>
+  )}
+
+  {name === 'call' && (
+    <>
+      <circle cx="232" cy="119" r="24" fill="none" stroke="#f59e0b" stroke-opacity="0.6" stroke-dasharray="4 4" />
+      <Figure pose="onCall" x={232} y={floor - 62} scale={1.35} label="P5 standing | on a call" i={0} />
+      <rect x="243" y="109" width="9" height="17" rx="2" fill="#cbd5e1" />
+      <g class="m-obj">
+        <rect x="240" y="106" width="15" height="23" fill="none" stroke="#fde047" stroke-width="1.3" />
+        <text x="282" y="118">cell phone</text>
+        <path d="M258 114h20" stroke="#fde047" stroke-width="1" />
+      </g>
+      <text class="m-zone-label" x="282" y="146">0.4 torso lengths</text>
+      <path d="M256 128l22 14" stroke="#fbbf24" stroke-opacity="0.7" stroke-width="1" />
+    </>
+  )}
+
+  {name === 'desk' && (
+    <>
+      <rect x="120" y={floor - 66} width="150" height="7" rx="2" fill="#2a3a55" />
+      <path d={`M130 ${floor - 59}v66M260 ${floor - 59}v66`} stroke="#2a3a55" stroke-width="5" />
+      <rect x="140" y={floor - 118} width="60" height="42" rx="3" fill="#1e2c45" stroke="#7aa2d6" stroke-opacity="0.35" />
+      <path d={`M170 ${floor - 76}v10`} stroke="#2a3a55" stroke-width="4" />
+      <rect x="206" y={floor - 72} width="38" height="5" rx="2" fill="#3a4c6a" />
+      <g class="m-obj">
+        <rect x="136" y={floor - 122} width="68" height="50" fill="none" stroke="#fde047" stroke-width="1.3" />
+        <text x="136" y={floor - 127}>tv</text>
+        <rect x="202" y={floor - 76} width="46" height="13" fill="none" stroke="#fde047" stroke-width="1.3" />
+        <text x="196" y={floor - 46}>keyboard</text>
+      </g>
+      <path d={`M286 ${floor - 30}h48M326 ${floor - 30}v-44M292 ${floor - 30}v34M330 ${floor - 30}v34`} stroke="#2a3a55" stroke-width="5" stroke-linecap="round" />
+      <Figure pose="sitting" x={312} y={floor - 34} scale={1.15} label="P3 sitting | working" i={0} />
+    </>
+  )}
+
+  {name === 'pipeline' && (
+    <>
+      <rect x="28" y="80" width="150" height="112" rx="6" fill="#0d1729" stroke="#7aa2d6" stroke-opacity="0.4" />
+      <text class="m-mono m-small" x="34" y="72" fill="#8fa1b6">frame</text>
+      <Figure pose="standing" x={102} y={150} scale={0.62} label="P3" i={0} />
+      <path class="m-arrow" d="M192 136h56" stroke="#f59e0b" stroke-width="2.4" />
+      <path d="M244 130l8 6-8 6" fill="none" stroke="#f59e0b" stroke-width="2.4" stroke-linecap="round" />
+      <g class="m-rows" transform="translate(266 72)">
+        <rect width="190" height="132" rx="10" fill="#070c16" fill-opacity="0.85" stroke="#fff" stroke-opacity="0.12" />
+        {[['12.0', 'appeared'], ['12.0', 'sitting'], ['48.5', 'stand up'], ['61.0', 'left']].map(([t, e], k) => (
+          <g style={`--i:${k}`} class="m-row"><text class="m-mono" x="14" y={30 + k * 27} fill="#8fa1b6">{t}</text><text class="m-mono" x="60" y={30 + k * 27} fill="#dbe4ee">P3</text><text class="m-mono" x="92" y={30 + k * 27} fill="#dbe4ee">{e}</text></g>
+        ))}
+      </g>
+      <text class="m-mono m-small" x="266" y="226" fill="#8fa1b6">events.db · events.csv</text>
+    </>
+  )}
+
+  {name === 'scoring' && (
+    <>
+      <text class="m-mono m-small" x="28" y="100" fill="#8fa1b6">labelled</text>
+      <text class="m-mono m-small" x="28" y="186" fill="#8fa1b6">reported</text>
+      <path d="M28 230H452" stroke="#34435c" />
+      {[[70, 150], [230, 290], [370, 410]].map(([a, b]) => (
+        <g>
+          <rect x={a - 16} y="108" width={b - a + 32} height="30" rx="4" fill="none" stroke="#7d8da0" stroke-dasharray="4 4" />
+          <rect x={a} y="112" width={b - a} height="22" rx="4" fill="#3a4760" />
+        </g>
+      ))}
+      {[[104, true], [282, true], [190, false], [440, false]].map(([x, ok]) => (
+        <g>
+          <path d={`M${x} 150V176`} stroke={ok ? '#22c55e' : '#f59e0b'} stroke-width="3" stroke-linecap="round" />
+          <circle cx={x as number} cy="194" r="9" fill={ok ? '#22c55e' : '#f59e0b'} />
+          {ok ? <path d={`M${(x as number) - 4} 194l3 3 5-6`} fill="none" stroke="#0a1622" stroke-width="2" stroke-linecap="round" /> : <path d={`M${(x as number) - 3} 191l6 6M${(x as number) + 3} 191l-6 6`} stroke="#0a1622" stroke-width="2" stroke-linecap="round" />}
+        </g>
+      ))}
+      <text class="m-mono m-small" x="28" y="262" fill="#8fa1b6">± 2 s collar · matched by type and time</text>
+    </>
+  )}
+
+  {name === 'privacy' && (
+    <>
+      <defs><filter id="motif-blur"><feGaussianBlur stdDeviation="4" /></filter></defs>
+      <Figure pose="standing" x={120} y={floor - 66} scale={1.2} label="P3 standing" blur i={0} />
+      <g transform="translate(232 70)">
+        <rect width="104" height="70" rx="5" fill="#0d1729" stroke="#7aa2d6" stroke-opacity="0.4" />
+        <path d="M14 56l24-22 18 14 14-10 22 18" fill="none" stroke="#7aa2d6" stroke-opacity="0.5" stroke-width="2" />
+        <path d="M-6 -6L110 76" stroke="#f59e0b" stroke-width="3" stroke-linecap="round" />
+        <text class="m-mono m-small" x="0" y="92" fill="#8fa1b6">frames: not kept</text>
+      </g>
+      <g transform="translate(232 178)">
+        <rect width="216" height="54" rx="10" fill="#070c16" fill-opacity="0.85" stroke="#fff" stroke-opacity="0.12" />
+        <text class="m-mono" x="14" y="33" fill="#dbe4ee">P3 · sitting · 36.5 s</text>
+      </g>
+      <text class="m-mono m-small" x="232" y="252" fill="#8fa1b6">rows: kept</text>
+    </>
+  )}
+
+  {name === 'timeline' && (
+    <>
+      <path d="M40 170H440" stroke="#34435c" stroke-width="2" />
+      {[[80, '2022', 'EgoHands toolkit port'], [240, '2026-09', 'real-time hand pipeline'], [400, '2026-11', 'office monitor']].map(([x, y, t], k) => (
+        <g style={`--i:${k}`} class="m-node">
+          <circle cx={x as number} cy="170" r="11" fill={k === 2 ? '#f59e0b' : '#60a5fa'} />
+          <text class="m-mono" x={x as number} y="214" text-anchor="middle" fill="#dbe4ee">{y}</text>
+          <text class="m-mono m-small" x={x as number} y="236" text-anchor="middle" fill="#8fa1b6">{t}</text>
+        </g>
+      ))}
+      <g transform="translate(62 82)" stroke="#9cc9ec" stroke-width="2.2" stroke-linecap="round" fill="none">
+        <path d="M18 52V26M18 26l-6-12M18 26l2-16M18 26l9-13M18 28l12-6M18 52h-6" />
+      </g>
+      <Figure pose="standing" x={400} y={112} scale={0.6} i={1} />
+    </>
+  )}
+
+  {name === 'terminal' && (
+    <g transform="translate(40 52)">
+      <rect width="400" height="216" rx="12" fill="#060a12" stroke="#fff" stroke-opacity="0.12" />
+      <circle cx="20" cy="18" r="5" fill="#34435c" /><circle cx="36" cy="18" r="5" fill="#34435c" /><circle cx="52" cy="18" r="5" fill="#34435c" />
+      {['git clone -b office-monitor …', 'pip install -r requirements.txt', 'python office_monitor.py --show', 'python serve_dashboard.py'].map((l, k) => (
+        <g class="m-row" style={`--i:${k}`}>
+          <text class="m-mono" x="22" y={64 + k * 38} fill="#22c55e">$</text>
+          <text class="m-mono" x="40" y={64 + k * 38} fill="#e2e8f0">{l}</text>
+        </g>
+      ))}
+    </g>
+  )}
+
+  {name === 'check' && (
+    <>
+      <g transform="translate(40 70)">
+        <rect width="200" height="168" rx="12" fill="#0d1729" stroke="#7aa2d6" stroke-opacity="0.35" />
+        <text class="m-mono m-small" x="16" y="30" fill="#9cc9ec">01 of 04</text>
+        <text class="m-text" x="16" y="54" fill="#f1f5f9">What will it watch?</text>
+        {['A  laptop webcam', 'B  room camera', 'C  video files', 'D  low-res footage'].map((o, k) => (
+          <g>
+            <rect x="16" y={70 + k * 23} width="168" height="19" rx="5" fill={k === 1 ? '#11304a' : '#121c2f'} stroke={k === 1 ? '#60a5fa' : '#26344b'} />
+            <text class="m-mono m-small" x="26" y={83 + k * 23} fill={k === 1 ? '#f1f5f9' : '#94a3b8'}>{o}</text>
+          </g>
+        ))}
+      </g>
+      <path class="m-arrow" d="M254 154h40" stroke="#f59e0b" stroke-width="2.4" />
+      <path d="M290 148l8 6-8 6" fill="none" stroke="#f59e0b" stroke-width="2.4" stroke-linecap="round" />
+      <g transform="translate(306 112)">
+        <rect width="150" height="86" rx="10" fill="#060a12" stroke="#fff" stroke-opacity="0.12" />
+        <text class="m-mono m-small" x="12" y="28" fill="#22c55e">$ python</text>
+        <text class="m-mono m-small" x="12" y="48" fill="#e2e8f0">office_monitor.py</text>
+        <text class="m-mono m-small" x="12" y="68" fill="#fbbf24">--zones zones.yaml</text>
+      </g>
+    </>
+  )}
+
+  {name === 'hub' && (
+    <>
+      {([['sitting', 'posture'], ['sittingDown', 'sit down'], ['walking', 'enter · exit'], ['phoneInHand', 'phone use'], ['onCall', 'on a call'], ['sitting', 'working']] as const).map(([pose, t], k) => (
+        <g transform={`translate(${40 + (k % 3) * 140} ${46 + Math.floor(k / 3) * 128})`}>
+          <rect width="124" height="112" rx="10" fill="#0d1729" stroke="#fff" stroke-opacity="0.08" />
+          <Figure pose={pose} x={62} y={58} scale={0.58} i={k} />
+          <text class="m-mono m-small" x="62" y="104" text-anchor="middle" fill="#94a3b8">{t}</text>
+        </g>
+      ))}
+    </>
+  )}
+</svg>
+
+<style>
+  .motif { display: block; width: 100%; height: 100%; }
+  .motif :global(text) { font-family: var(--font-mono); }
+  .motif :global(.fig-tag text) { fill: #0a1622; font-weight: 600; }
+  .motif :global(.fig-flash text) { fill: #0a1622; font-weight: 700; font-size: 12px; letter-spacing: 0.04em; }
+  .motif :global(.fig--ghost) { opacity: 0.32; }
+  .m-obj text { font-size: 11px; fill: #fde047; }
+  .m-zone-label { font-size: 11px; fill: #fbbf24; }
+  .m-mono { font-size: 13px; }
+  .m-small { font-size: 11px; }
+  .m-text { font-family: var(--font-sans) !important; font-size: 14px; font-weight: 600; }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .motif--play :global(.fig-bone) { stroke-dasharray: 1; stroke-dashoffset: 1; animation: m-draw 900ms var(--ease-out-expo) forwards; animation-delay: calc(250ms + var(--i, 0) * 220ms); }
+    .motif--play :global(.fig-tag), .motif--play :global(.fig-box) { animation: m-fade 500ms ease both; animation-delay: calc(900ms + var(--i, 0) * 220ms); }
+    .motif--play :global(.fig-flash) { animation: m-pop 450ms var(--ease-out-expo) both 1500ms; transform-box: fill-box; transform-origin: left center; }
+    .motif--play .m-row, .motif--play .m-node { animation: m-fade 500ms ease both; animation-delay: calc(700ms + var(--i, 0) * 260ms); }
+  }
+  @keyframes m-draw { to { stroke-dashoffset: 0; } }
+  @keyframes m-fade { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes m-pop { from { opacity: 0; transform: scale(0.7); } to { opacity: 1; transform: none; } }
+</style>

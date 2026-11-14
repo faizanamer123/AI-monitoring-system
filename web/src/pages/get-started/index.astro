@@ -1,0 +1,251 @@
+---
+/**
+ * Get started: the reference sites' "how it goes, in four stages" page, as a terminal
+ * walk-through. Commands verified against the code (meta/FACT_CHECK.md round 1).
+ */
+import GlyphField from '../../components/GlyphField.astro';
+import Layout from '../../layouts/Layout.astro';
+import PageHero from '../../components/PageHero.astro';
+import Icon from '../../components/Icon.astro';
+import CtaBand from '../../components/CtaBand.astro';
+import SetupCheck from '../../components/SetupCheck.astro';
+import Faq from '../../components/Faq.astro';
+import { GET_STARTED_FAQ } from '../../data/faqs';
+import { BRANCH, BRANCH_URL, REPO_URL } from '../../data/facts';
+import { rich } from '../../lib/rich';
+import { breadcrumbSchema, faqSchema } from '../../lib/schema';
+import { url } from '../../lib/url';
+
+const faq = GET_STARTED_FAQ;
+
+const stages = [
+  {
+    title: 'Get the code and its environment',
+    text: `The office monitor lives on the ${BRANCH} branch, not on main. It needs Python 3.11; Ultralytics is installed on its own, as the comments in requirements.txt explain.`,
+    lines: [
+      { c: 'Python 3.11: PyTorch has no wheels for 3.12+ on this stack' },
+      { p: `git clone -b ${BRANCH} ${REPO_URL}.git` },
+      { p: 'cd AI-monitoring-system' },
+      { p: 'python3.11 -m venv .venv && source .venv/bin/activate' },
+      { p: 'pip install -r requirements.txt' },
+      { p: 'pip install ultralytics --no-deps' },
+      { p: 'pip install pillow pyyaml requests psutil polars ultralytics-thop nvidia-ml-py ultralytics-platform lap' },
+    ],
+  },
+  {
+    title: 'Run it',
+    text: 'Start with the plain command, then paste the one from stage 2. The pose model downloads itself on the first run. Press q in the window to stop: that closes the open stretches and writes summary.csv. It still watches people: tell the people in the room, and check the rules where you run it.',
+    lines: [
+      { c: 'boxes, skeletons and labels in a window; heads blurred' },
+      { p: 'python office_monitor.py --show --blur-faces' },
+      { c: 'live enter and exit: mark each door once (Enter after each, Esc when done)' },
+      { p: 'python mark_zones.py config/zones.yaml camera0 --camera 0' },
+      { p: 'python office_monitor.py --show --zones config/zones.yaml --hands' },
+      { c: 'the log lands beside the repository' },
+      { p: 'ls ../results/runs/     # events.db  events.csv  summary.csv' },
+    ],
+  },
+  {
+    title: 'Watch it in the dashboard',
+    text: 'Build the site once (it needs Node.js 18 or newer with npm), then serve it with the log. It follows events.db while the monitor writes it, on 127.0.0.1 only.',
+    lines: [
+      { p: 'cd web && npm install && npm run build && cd ..' },
+      { p: 'python serve_dashboard.py' },
+      { c: 'open http://127.0.0.1:8000/dashboard/' },
+    ],
+  },
+];
+const trouble = [
+  { stage: 'Install', q: 'pip cannot install torch', a: 'Your python3 is 3.12 or newer. Create the venv with Python 3.11 (README, “Why Python 3.11 specifically”).' },
+  { stage: 'Install', q: 'ModuleNotFoundError: yaml, ultralytics or lap', a: 'They are not in requirements.txt. Run the two Ultralytics lines from stage 1.' },
+  { stage: 'Install', q: 'cv2 breaks after installing something', a: 'Install opencv-contrib-python, never opencv-python too: both write the same cv2 folder (README, “Two known traps”).' },
+  { stage: 'Install', q: 'pip check says mediapipe is not supported', a: 'Ignore it; it reads a stale platform tag (README).' },
+  { stage: 'Run', q: 'The camera frames are black on macOS', a: 'Allow camera access for your terminal under System Settings, Privacy & Security, Camera, then restart the terminal (README).' },
+  { stage: 'Run', q: 'No enter or exit events on a webcam', a: 'The frame-edge rule is off for live cameras by default. Mark the doors (stage 3).' },
+  { stage: 'Run', q: 'summary.csv is missing', a: 'The run was stopped with Ctrl+C. Run with --show and press q, or let a video finish.' },
+  { stage: 'Run', q: '“events.csv is in an older format”', a: 'An earlier version wrote that folder. Point --out at a new folder.' },
+  { stage: 'Dashboard', q: 'The dashboard says no log loaded', a: 'Serve it with python serve_dashboard.py from the repository root, or pass --runs with the folder the monitor wrote to.' },
+];
+---
+<Layout
+  title="Install and run the office monitor · Roomlog"
+  description="Clone the office-monitor branch, install Python 3.11 and Ultralytics, answer four questions to build your command, run it, and follow it in the dashboard."
+  path="/get-started/"
+  tone="ink"
+  schema={[breadcrumbSchema([{ name: 'Home', path: '' }, { name: 'Get started', path: 'get-started/' }], Astro.site), faqSchema(faq)]}
+>
+  <PageHero
+    crumbs={[{ label: 'Get started' }]}
+    h1="From clone"
+    accent="to dashboard"
+    lead="Install, build your command with a four-question check, run it, then watch it in the dashboard. Every stage has the exact commands."
+    ctas={[{ href: '#stages', label: 'Start with stage 1', icon: 'arrow' }, { href: '#check', label: 'Build your command', kind: 'outline' }]}
+    chips={['Python 3.11', 'Webcam or video files', 'Runs on your machine']}
+    motif="terminal"
+    photo="getStarted"
+  />
+
+  <section class="section stages-sec" id="stages" aria-labelledby="stages-title" data-sx-surface="light">
+    <div class="section__bg" aria-hidden="true">
+      <GlyphField seed={7} count={6} />
+      <svg preserveAspectRatio="none">
+        <defs><pattern id="stages-grid" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M20 0H0V20" fill="none" stroke="rgb(var(--primary-rgb) / 0.05)" stroke-width="0.6" /></pattern></defs>
+        <rect width="100%" height="100%" fill="url(#stages-grid)" />
+      </svg>
+    </div>
+    <div class="container">
+      <div class="section-head reveal">
+        <p class="kicker">Stage 1</p>
+        <h2 id="stages-title">Install it</h2>
+        <p class="lead">Each stage ends with something you can check before the next.</p>
+      </div>
+      <ol class="stages">
+        {[stages[0]].map((s) => { const n = 1; return (
+          <li class="stage reveal" id={`stage-${n}`}>
+            <div class="stage__copy">
+              <h3><span class="sr-only">Stage {n}: </span>{s.title}</h3>
+              <p set:html={rich(s.text)} />
+            </div>
+            <figure class="term">
+              <div class="term__bar"><span class="mono">stage {n}</span><button class="term__copy" type="button" data-copy={s.lines.filter((l) => l.p).map((l) => l.p).join('\n')}><Icon name="copy" /> <span>Copy</span></button></div>
+              <pre tabindex="0" role="region" aria-label={`Commands for stage ${n}`}><code>{s.lines.map((l) => l.c ? <span class="c"># {l.c}{'\n'}</span> : <span><span class="ps" aria-hidden="true">$ </span>{l.p}{'\n'}</span>)}</code></pre>
+            </figure>
+          </li>
+        ); })}
+      </ol>
+    </div>
+  </section>
+
+  <SetupCheck />
+
+  <section class="section section--seam" id="run" aria-labelledby="run-title" data-sx-surface="light">
+    <div class="section__bg" aria-hidden="true"><GlyphField seed={8} count={6} /></div>
+    <div class="container">
+      <div class="section-head reveal">
+        <p class="kicker">Stages 3 and 4</p>
+        <h2 id="run-title">Run it, then watch it</h2>
+      </div>
+      <ol class="stages">
+        {stages.slice(1).map((s, i) => { const n = i + 3; return (
+          <li class="stage reveal" id={`stage-${n}`}>
+            <div class="stage__copy">
+              <h3><span class="sr-only">Stage {n}: </span>{s.title}</h3>
+              <p set:html={rich(s.text)} />
+            </div>
+            <figure class="term">
+              <div class="term__bar"><span class="mono">stage {n}</span><button class="term__copy" type="button" data-copy={s.lines.filter((l) => l.p).map((l) => l.p).join('\n')}><Icon name="copy" /> <span>Copy</span></button></div>
+              <pre tabindex="0" role="region" aria-label={`Commands for stage ${n}`}><code>{s.lines.map((l) => l.c ? <span class="c"># {l.c}{'\n'}</span> : <span><span class="ps" aria-hidden="true">$ </span>{l.p}{'\n'}</span>)}</code></pre>
+            </figure>
+          </li>
+        ); })}
+      </ol>
+    </div>
+  </section>
+
+  <section class="section section--alt" id="troubleshooting" aria-labelledby="trouble-title" data-sx-surface="light">
+    <div class="section__bg" aria-hidden="true"><GlyphField seed={9} count={6} /></div>
+    <div class="container trouble">
+      <div class="section-head reveal">
+        <h2 id="trouble-title">When something fails</h2>
+        <p class="lead">Errors the README and the code warn about, and the fix for each.</p>
+      </div>
+      <div class="trouble__groups">
+        {['Install', 'Run', 'Dashboard'].map((g) => (
+          <div class="trouble__col">
+            <div class={`trouble__group reveal ${g === 'Install' ? 't-blue' : g === 'Run' ? 't-amber' : 't-green'}`}>
+              <h3>{g}</h3>
+              <dl>
+                {trouble.filter((t) => t.stage === g).map((t) => <div><dt>{t.q}</dt><dd set:html={rich(t.a)} /></div>)}
+              </dl>
+            </div>
+            {g === 'Dashboard' && (
+              <p class="trouble__ask reveal">
+                <Icon name="github" />
+                <span>Still stuck? Open an issue on the repository with the command you ran and its output. <a href={`${REPO_URL}/issues`} rel="noopener">Open the issues page</a></span>
+              </p>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  </section>
+
+  <CtaBand
+    title="Now look at what it logged"
+    options={[
+      { icon: 'chart', title: 'Open the dashboard', text: 'Follow the run live through serve_dashboard.py, or open the events.csv it wrote.', href: url('dashboard/'), primary: true },
+      { icon: 'github', title: 'Read the code', text: 'Every rule is in office/, every score in the commit messages.', href: BRANCH_URL },
+    ]}
+  />
+  <Faq items={faq} title="Questions about getting started" />
+</Layout>
+
+<style>
+  .stages { list-style: none; margin: 0; padding: 0; display: grid; gap: 1.5rem; }
+  .stage {
+    display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); gap: clamp(1.25rem, 1rem + 2vw, 2.5rem); align-items: center;
+    padding: clamp(1.1rem, 1rem + 1vw, 1.6rem); border-radius: var(--radius-lg); border: 1px solid color-mix(in srgb, var(--primary) 18%, var(--border));
+    background: radial-gradient(115% 150% at 0% 0%, rgb(156 201 236 / 0.22) 0%, transparent 46%), var(--surface); box-shadow: var(--sh-1);
+    transition: transform 300ms var(--ease), box-shadow 300ms var(--ease-soft);
+  }
+  .stage:hover { transform: translateY(-2px); box-shadow: var(--sh-2); }
+  .stage__copy { display: grid; gap: 0.5rem; align-content: start; }
+  .stage h3 { font-size: 1.1875rem; margin-top: 0.25rem; }
+  .stage p { color: var(--text-2); }
+  .trouble__groups { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; align-items: start; }
+  /* three tinted columns, one colour per stage (reference sites' explorer columns) */
+  .trouble__group { padding: 1rem 1.15rem 0.4rem; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--border); }
+  .trouble__group h3 { display: flex; align-items: center; gap: 0.5rem; font-size: 0.75rem; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: var(--text); padding-bottom: 0.4rem; }
+  .trouble__group h3::before { content: ''; width: 10px; height: 10px; border-radius: 3px; background: var(--t); }
+  .trouble__group dl { margin: 0; display: grid; }
+  .trouble__group dl > div { padding: 0.85rem 0; border-bottom: 1px solid var(--border); }
+  .trouble__group dl > div:last-child { border-bottom: 0; }
+  .trouble__group dt { font-family: var(--font-sans); font-size: 0.9375rem; font-weight: 700; color: var(--text); margin-bottom: 0.25rem; }
+  .trouble__group dd { margin: 0; color: var(--text-2); font-size: 0.9375rem; }
+  .trouble__col { display: grid; gap: 1rem; align-content: start; }
+  .trouble__ask { display: flex; gap: 0.6rem; align-items: flex-start; margin: 0; padding: 1rem 1.15rem; border-radius: var(--radius); background: var(--primary-tint); font-weight: 500; }
+  .trouble__ask :global(svg) { width: 22px; height: 22px; flex: none; color: var(--primary); }
+  @media (max-width: 900px) { .stage { grid-template-columns: 1fr; } .trouble__groups { grid-template-columns: 1fr; } }
+</style>
+
+<script>
+  // the command built in stage 2 appears at the top of stage 3, marked as yours
+  type Result = { steps: { comment: string; cmd: string }[] };
+  const apply = ({ steps }: Result) => {
+    const code = document.querySelector('#stage-3 pre code');
+    const copy = document.querySelector<HTMLButtonElement>('#stage-3 [data-copy]');
+    if (!code || !copy) return;
+    code.querySelector('.from-check')?.remove();
+    const block = document.createElement('span');
+    block.className = 'from-check';
+    for (const s of steps.filter((x) => !x.cmd.startsWith('python serve_dashboard'))) {
+      const c = document.createElement('span');
+      c.className = 'c';
+      c.textContent = `# from your answers: ${s.comment}\n`;
+      const line = document.createElement('span');
+      const ps = document.createElement('span');
+      ps.className = 'ps';
+      ps.setAttribute('aria-hidden', 'true');
+      ps.textContent = '$ ';
+      line.append(ps, document.createTextNode(`${s.cmd}\n`));
+      block.append(c, line);
+    }
+    code.prepend(block);
+    copy.dataset.base ??= copy.dataset.copy ?? '';
+    copy.dataset.copy = steps.filter((x) => !x.cmd.startsWith('python serve_dashboard')).map((x) => x.cmd).join('\n') + '\n' + copy.dataset.base;
+  };
+  document.addEventListener('setupcheck:result', (e) => apply((e as CustomEvent<Result>).detail));
+  // the check may have restored a result from the URL before this script ran
+  const early = (window as unknown as { setupCheckResult?: Result }).setupCheckResult;
+  if (early) apply(early);
+
+  for (const btn of document.querySelectorAll<HTMLButtonElement>('[data-copy]')) {
+    btn.addEventListener('click', async () => {
+      const label = btn.querySelector('span')!;
+      const say = document.getElementById('check-announce');
+      try { await navigator.clipboard.writeText(btn.dataset.copy ?? ''); label.textContent = 'Copied'; if (say) say.textContent = 'Copied to the clipboard.'; }
+      catch { label.textContent = 'Select and copy'; }
+      setTimeout(() => { label.textContent = 'Copy'; }, 2000);
+    });
+  }
+</script>

@@ -1,0 +1,275 @@
+---
+import '../styles/global.css';
+import Icon from '../components/Icon.astro';
+import Logo from '../components/Logo.astro';
+import { BRANCH_URL, REPO_URL } from '../data/facts';
+import { url } from '../lib/url';
+
+interface Props {
+  title: string;
+  description: string;
+  /** site-relative path of this page, with trailing slash */
+  path: string;
+  /** "ink": the header starts transparent over a dark hero; "page": solid from the top */
+  tone?: 'ink' | 'page';
+  schema?: Record<string, unknown>[];
+}
+
+const { title, description, path, tone = 'page', schema = [] } = Astro.props;
+const site = Astro.site;
+const canonical = site ? new URL(url(path), site).href : undefined;
+const ogImage = site ? new URL(url('og.jpg'), site).href : undefined;
+const NAME = 'Roomlog';
+const siteUrl = site ? new URL(url(), site).href : undefined;
+// node ids so the graph is one connected description, not unrelated nodes
+const ref = (name: string) => ({ '@id': `${siteUrl ?? ''}#${name}` });
+const OG_ALT = 'Roomlog: see how a room is used without keeping a single frame. A generated illustration of an office, with people marked in the monitor’s style as sitting and working, standing on a call, and walking.';
+
+// three pages: the landing page (sections below), /get-started/ and /dashboard/
+const nav = [
+  { href: url('#capabilities'), label: 'Capabilities' },
+  { href: url('#how'), label: 'How it works' },
+  { href: url('#results'), label: 'Results' },
+  { href: url('#privacy'), label: 'Privacy' },
+  { href: url('get-started/'), path: '/get-started/', label: 'Get started' },
+];
+const current = (p?: string) => (p && path.startsWith(p) ? 'page' : undefined);
+const onDashboard = path.startsWith('/dashboard');
+// the dashboard is a tool, not a brochure: no anchor links into the landing page, no CTA to itself
+const navItems = onDashboard
+  ? [{ href: url(), label: 'Overview' }, { href: url('get-started/'), path: '/get-started/', label: 'Get started' }]
+  : nav;
+
+const graph = {
+  '@context': 'https://schema.org',
+  '@graph': [
+    { '@type': 'WebSite', ...ref('website'), name: NAME, inLanguage: 'en', ...(siteUrl ? { url: siteUrl } : {}) },
+    {
+      '@type': 'WebPage', '@id': `${canonical ?? ''}#webpage`, name: title, description, inLanguage: 'en',
+      isPartOf: ref('website'), about: ref('software'),
+      ...(canonical ? { url: canonical } : {}),
+      ...(ogImage ? { primaryImageOfPage: { '@type': 'ImageObject', url: ogImage, width: 1200, height: 630 } } : {}),
+    },
+    {
+      '@type': 'SoftwareSourceCode',
+      ...ref('software'),
+      name: NAME,
+      alternateName: 'AI-monitoring-system',
+      description: 'An office activity monitor for a webcam or recorded video. It tracks each person in view, labels their posture, flags phone use and desk work, and logs arrivals and departures, as a table of events.',
+      codeRepository: BRANCH_URL,
+      programmingLanguage: 'Python',
+      runtimePlatform: 'Python 3.11',
+    },
+    ...schema,
+  ],
+};
+---
+<!doctype html>
+<html lang="en" data-pl={onDashboard ? "short" : "full"}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    {canonical && <link rel="canonical" href={canonical} />}
+    <meta name="color-scheme" content="light" />
+    <meta name="theme-color" content="#0a1622" />
+    <link rel="icon" href={url('favicon.svg')} type="image/svg+xml" />
+    <link rel="icon" href={url('favicon-32.png')} sizes="32x32" type="image/png" />
+    <link rel="apple-touch-icon" href={url('apple-touch-icon.png')} />
+    <link rel="alternate" type="text/markdown" href={url('llms.txt')} title="llms.txt" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content={NAME} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    {canonical && <meta property="og:url" content={canonical} />}
+    {ogImage && <meta property="og:image" content={ogImage} />}
+    {ogImage && <meta property="og:image:width" content="1200" />}
+    {ogImage && <meta property="og:image:height" content="630" />}
+    {ogImage && <meta property="og:image:alt" content={OG_ALT} />}
+    <meta name="twitter:card" content={ogImage ? 'summary_large_image' : 'summary'} />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    {ogImage && <meta name="twitter:image" content={ogImage} />}
+    {ogImage && <meta name="twitter:image:alt" content={OG_ALT} />}
+    <script type="application/ld+json" set:html={JSON.stringify(graph)} />
+    <script is:inline>
+      // before paint: mark JS as available and set up the reveal contract
+      (function () {
+        var d = document.documentElement;
+        d.classList.add('js');
+        var still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+        // the load intro (reference sites' logo loader): the R draws itself in a tile, then the
+        // overlay fades. CSS alone ends it, it never takes clicks, and it is off under reduced motion
+        if (!still) { d.classList.add('pl-on'); addEventListener('keydown', function () { d.classList.add('pl-done'); }, { once: true }); }
+        var wait = still ? 0 : d.getAttribute('data-pl') === 'short' ? 560 : 980;
+        // the header logo draws once the page has painted and the overlay lifts, so it is seen on every load
+        var go = function () { if (!d.classList.contains('brand-go')) requestAnimationFrame(function () { requestAnimationFrame(function () { setTimeout(function () { d.classList.add('brand-go'); }, wait); }); }); };
+        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else go();
+        setTimeout(function () { d.classList.add('brand-go'); }, 1500 + wait);
+        // back/forward cache: replay when the page is shown again
+        addEventListener('pageshow', function (e) { if (e.persisted) { d.classList.remove('brand-go'); void d.offsetWidth; go(); } });
+        if (!still && 'IntersectionObserver' in window) {
+          d.classList.add('js-fade');
+          // never leave content hidden: after 2 s reveal what is on screen (or everything, if the
+          // page script that watches the scroll never ran); the rest still enters as it is reached
+          var all = function () { document.querySelectorAll('.reveal').forEach(function (el) { el.classList.add('is-in'); }); };
+          setTimeout(function () {
+            var ready = d.classList.contains('reveal-ready');
+            document.querySelectorAll('.reveal').forEach(function (el) {
+              if (!ready || el.getBoundingClientRect().top < innerHeight * 1.1) el.classList.add('is-in');
+            });
+          }, 2000);
+          addEventListener('beforeprint', all);
+        }
+      })();
+    </script>
+  </head>
+  <body>
+    <div class="pl" aria-hidden="true">
+      <div class="pl__stage">
+        <span class="pl__tile">
+          <svg viewBox="0 0 24 24" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <path class="pl-stem" pathLength="1" d="M6 20.25V3.75" />
+            <path class="pl-room" pathLength="1" d="M6 3.75h8.5a3 3 0 0 1 3 3v3a3 3 0 0 1-3 3H6" />
+            <path class="pl-door" pathLength="1" d="M10.5 12.75a7.5 7.5 0 0 1 7.5 7.5" />
+          </svg>
+          <span class="pl__glint"></span>
+        </span>
+        <span class="pl__word">{NAME}</span>
+        <span class="pl__bar"><span></span></span>
+      </div>
+    </div>
+    <a class="skip-link" href="#main-content">Skip to content</a>
+
+    <header class="site-header" data-tone={tone}>
+      <nav class="nav" aria-label="Main">
+        <a class="brand" href={url()} aria-label={`${NAME}, home`}>
+          <Logo intro />
+        </a>
+        <ul class="nav-links">
+          {navItems.map((item) => <li><a href={item.href} aria-current={current(item.path)}>{item.label}</a></li>)}
+        </ul>
+        <div class="nav-actions">
+          {!onDashboard && (
+            <a class="btn btn-cta" href={url('dashboard/')}>
+            <Icon name="chart" />
+            <span class="btn-label-long">Open the dashboard</span>
+            <span class="btn-label-short">Dashboard</span>
+          </a>
+          )}
+          <button class="icon-btn menu-btn" type="button" aria-expanded="false" aria-controls="menu-panel" aria-label="Menu">
+            <Icon name="menu" />
+          </button>
+        </div>
+        <div class="menu-panel" id="menu-panel" hidden>
+          <ul>
+            {navItems.map((item) => <li><a href={item.href} aria-current={current(item.path)}>{item.label}</a></li>)}
+            <li><a href={url('get-started/#check')}>Setup check</a></li>
+            <li><a href={BRANCH_URL} rel="noopener">Source on GitHub</a></li>
+          </ul>
+        </div>
+      </nav>
+    </header>
+
+    <main id="main-content" tabindex="-1">
+      <slot />
+    </main>
+
+    <footer class="site-footer on-ink">
+      <div class="container footer-cols">
+        <div class="footer-brand">
+          <a class="brand" href={url()} aria-label={`${NAME}, home`}><Logo /></a>
+          <p>Roomlog is an office activity monitor that keeps a list of events instead of video. Every number on this site
+            comes from the project’s own tests and code.</p>
+          <p class="footer-note">Photos on this site are generated illustrations; the boxes and labels on them are drawn, not detected.</p>
+        </div>
+        <nav aria-label="On the overview">
+          <h2>Overview</h2>
+          <ul>
+            <li><a href={url('#log')}>What it keeps</a></li>
+            <li><a href={url('#capabilities')}>Capabilities</a></li>
+            <li><a href={url('#how')}>How it works</a></li>
+            <li><a href={url('#results')}>Results</a></li>
+            <li><a href={url('#dashboard')}>Dashboard preview</a></li>
+            <li><a href={url('#privacy')}>Privacy</a></li>
+          </ul>
+        </nav>
+        <nav aria-label="Tools">
+          <h2>Tools</h2>
+          <ul>
+            <li><a href={url('dashboard/')}>Event dashboard</a></li>
+            <li><a href={url('dashboard/?sample')}>Dashboard with sample data</a></li>
+            <li><a href={url('get-started/')}>Get started</a></li>
+            <li><a href={url('get-started/#check')}>Setup check</a></li>
+          </ul>
+        </nav>
+        <nav aria-label="Code">
+          <h2>Code</h2>
+          <ul>
+            <li><a href={BRANCH_URL} rel="noopener">office-monitor branch</a></li>
+            <li><a href={`${REPO_URL}/issues`} rel="noopener">Issues</a></li>
+            <li><a href={url('llms.txt')}>llms.txt</a></li>
+          </ul>
+        </nav>
+      </div>
+      <div class="container footer-base">
+        <p>Built from the <code>office-monitor</code> branch. The dashboard computes everything in your browser.</p>
+      </div>
+    </footer>
+
+    <script>
+      const root = document.documentElement;
+
+      // header: transparent over the dark hero, a solid pill once scrolled
+      const header = document.querySelector('.site-header')!;
+      const onScroll = () => header.classList.toggle('is-scrolled', scrollY > 24);
+      addEventListener('scroll', onScroll, { passive: true });
+      onScroll();
+
+      // mobile menu: a disclosure; Escape and outside clicks close it, focus returns
+      const menuBtn = document.querySelector<HTMLButtonElement>('.menu-btn')!;
+      const panel = document.getElementById('menu-panel')!;
+      const setMenu = (open: boolean, refocus = false) => {
+        panel.hidden = !open;
+        menuBtn.setAttribute('aria-expanded', String(open));
+        if (open) panel.querySelector('a')?.focus();
+        else if (refocus) menuBtn.focus();
+      };
+      menuBtn.addEventListener('click', () => setMenu(panel.hidden !== false));
+      // close when focus leaves the menu (Tab past its last link)
+      panel.addEventListener('focusout', (e) => {
+        const next = (e as FocusEvent).relatedTarget as Node | null;
+        if (next && !panel.contains(next) && next !== menuBtn) setMenu(false);
+      });
+      // Escape closes it and returns focus to the button
+      addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && !panel.hidden) setMenu(false, true);
+      });
+      // choosing a link closes it, so an in-page section is not covered by the open menu
+      panel.addEventListener('click', (e) => {
+        if ((e.target as Element).closest('a')) setMenu(false);
+      });
+      // a click outside closes it
+      addEventListener('click', (e) => {
+        const t = e.target as Node;
+        if (!panel.hidden && !panel.contains(t) && !menuBtn.contains(t)) setMenu(false);
+      });
+
+      // reveal: show whatever is in or above the viewport now, the rest as it arrives
+      if (root.classList.contains('js-fade')) {
+        root.classList.add('reveal-ready');
+        const items = [...document.querySelectorAll<HTMLElement>('.reveal')];
+        const io = new IntersectionObserver((entries) => {
+          for (const entry of entries) {
+            if (entry.isIntersecting) { entry.target.classList.add('is-in'); io.unobserve(entry.target); }
+          }
+        }, { threshold: 0.12, rootMargin: '0px 0px -40px 0px' });
+        for (const el of items) {
+          if (el.getBoundingClientRect().top < innerHeight) el.classList.add('is-in');
+          else io.observe(el);
+        }
+      }
+    </script>
+  </body>
+</html>

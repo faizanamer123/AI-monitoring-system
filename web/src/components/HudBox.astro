@@ -1,0 +1,60 @@
+---
+/**
+ * One tracked person drawn over a photo, inside an <svg> in image pixels (user, 2026-11-14:
+ * "improve these boxes on images, not looking good"). A faint tinted box with a thin outline and
+ * corner brackets, and the monitor's label as a dark chip: a dot and the person number in the
+ * box colour, the rest in white. The label text is the monitor's own (`P3 sitting | working`).
+ * `s` scales strokes and type to how large the picture is shown (1 = the hero, about 1:1).
+ * `W` is the picture width: a chip that would run off the right edge lines up with the box's
+ * right side instead; one that would leave the top goes inside the box.
+ */
+interface Props { x: number; y: number; w: number; h: number; label: string; tone: string; s?: number; W?: number; i?: number }
+const { x, y, w, h, label, tone, s = 1, W = 1536, i = 0 } = Astro.props;
+
+// box colours from the monitor's posture palette; the light twin keeps the chip text ≥ 4.5:1 on ink
+const TONE: Record<string, [string, string]> = {
+  sitting: ['#3987e5', '#8cc1f5'],
+  standing: ['#8b5cf6', '#c4b5fd'], /* violet: green read too light on the bright photos (user, 2026-11-14) */
+  walking: ['#d95926', '#ff9a70'],
+  moment: ['#f59e0b', '#fcd34d'],
+};
+const [c, light] = TONE[tone] ?? TONE.sitting;
+const [id, ...restWords] = label.split(' ');
+const rest = restWords.join(' ');
+
+const r = 10 * s;
+const L = Math.min(26 * s, w / 4, h / 4);
+const corners = [
+  `M${x} ${y + L}V${y + r}q0 ${-r} ${r} ${-r}H${x + L}`,
+  `M${x + w - L} ${y}H${x + w - r}q${r} 0 ${r} ${r}V${y + L}`,
+  `M${x + w} ${y + h - L}V${y + h - r}q0 ${r} ${-r} ${r}H${x + w - L}`,
+  `M${x + L} ${y + h}H${x + r}q${-r} 0 ${-r} ${-r}V${y + h - L}`,
+].join('');
+
+// the chip: Fira Code is monospaced (0.6 em a character), so its width is known
+const fs = 17 * s;
+const ch = 0.6 * fs;
+const padL = 30 * s, padR = 14 * s, gap = rest ? ch : 0;
+const cw = padL + id.length * ch + gap + rest.length * ch + padR;
+const chH = 34 * s;
+let cx = x;
+if (cx + cw > W - 6 * s) cx = Math.max(6 * s, x + w - cw);
+let cy = y - chH - 8 * s;
+if (cy < 4 * s) cy = y + 10 * s;
+const ty = cy + chH / 2 + fs * 0.35;
+---
+<g class="hud-box" style={`--i:${i}`}>
+  <rect x={x} y={y} width={w} height={h} rx={r} fill={c} fill-opacity="0.1" stroke={c} stroke-opacity="0.6" stroke-width={1.6 * s} />
+  <path d={corners} fill="none" stroke={c} stroke-width={4.5 * s} stroke-linecap="round" stroke-linejoin="round" />
+  <g class="hud-chip">
+    <rect x={cx} y={cy} width={cw} height={chH} rx={chH / 2} fill="#0a1622" fill-opacity="0.84" stroke={c} stroke-opacity="0.9" stroke-width={1.4 * s} />
+    <circle cx={cx + 16 * s} cy={cy + chH / 2} r={4.5 * s} fill={c} stroke="none" />
+    <text x={cx + padL} y={ty} font-size={fs} class="hud-text" stroke="none">
+      <tspan fill={light} font-weight="700">{id}</tspan>{rest && <tspan fill="#e8f0f6" dx={gap}>{rest}</tspan>}
+    </text>
+  </g>
+</g>
+
+<style>
+  .hud-text { font-family: var(--font-mono); font-weight: 500; letter-spacing: 0; stroke: none; paint-order: normal; }
+</style>

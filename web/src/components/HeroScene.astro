@@ -1,0 +1,170 @@
+---
+/**
+ * The hero's camera view, an illustration: three tracked people drawn the way
+ * office_monitor.py --show draws them (COCO-17 skeletons, a box coloured by posture, a
+ * "P3 sitting | working" label, thin object boxes named by their COCO class, and the
+ * SIT DOWN flash it shows for 2.5 s after a sit down / stand up). The dashed door zone
+ * is not drawn by the monitor; it shows what config/zones*.yaml marks.
+ * It plays once and then holds still.
+ */
+
+// office/perception.py SKELETON, by keypoint index
+const SKELETON: [number, number][] = [
+  [5, 6], [5, 7], [7, 9], [6, 8], [8, 10], [5, 11], [6, 12], [11, 12], [11, 13], [13, 15], [12, 14], [14, 16],
+];
+
+// dark-theme series colours (the hero is always dark): DESIGN.md chart palette
+const COLOR = { sitting: '#3987e5', standing: '#8b5cf6', walking: '#d95926' } as const;
+
+type Pt = [number, number];
+interface Person {
+  id: number;
+  posture: keyof typeof COLOR;
+  activity?: string;
+  dx: number;
+  head: Pt;
+  /** shoulders, elbows, wrists, hips, knees, ankles as L/R pairs: COCO 5..16 */
+  body: Pt[];
+  moment?: string;
+}
+
+// laid out so no label crosses another person: P3 at the desk, P5 on a call, P7 at the door
+const people: Person[] = [
+  {
+    id: 3, posture: 'sitting', activity: 'working', dx: -110, head: [628, 252], moment: 'SIT DOWN',
+    body: [[652, 282], [632, 284], [640, 318], [618, 316], [606, 330], [596, 328], [660, 352], [646, 354], [616, 358], [606, 360], [614, 404], [602, 406]],
+  },
+  {
+    id: 5, posture: 'standing', activity: 'on_call', dx: -106, head: [790, 205],
+    body: [[808, 236], [774, 236], [820, 262], [764, 276], [800, 216], [768, 312], [802, 320], [780, 320], [804, 386], [780, 386], [806, 448], [778, 448]],
+  },
+  {
+    id: 7, posture: 'walking', dx: 422, head: [452, 228],
+    body: [[466, 256], [440, 256], [478, 290], [428, 284], [482, 322], [420, 312], [462, 330], [444, 330], [482, 374], [432, 372], [490, 420], [414, 414]],
+  },
+];
+
+function points(p: Person): Pt[] {
+  const [hx, hy] = p.head;
+  const head: Pt[] = [[hx - 4, hy + 2], [hx - 7, hy - 3], [hx + 1, hy - 3], [hx - 13, hy], [hx + 8, hy]];
+  return [...head, ...p.body].map(([x, y]) => [x + p.dx, y]);
+}
+
+function box(pts: Pt[]) {
+  const xs = pts.map((q) => q[0]);
+  const ys = pts.map((q) => q[1]);
+  const x1 = Math.min(...xs) - 16, x2 = Math.max(...xs) + 16;
+  const y1 = Math.min(...ys) - 22, y2 = Math.max(...ys) + 12;
+  return { x1, y1, x2, y2 };
+}
+
+const cast = people.map((p, i) => {
+  const pts = points(p);
+  const b = box(pts);
+  const text = `P${p.id} ${p.posture}` + (p.activity ? ` | ${p.activity}` : '');
+  return { ...p, pts, b, text, i, width: text.length * 7.6 + 10 };
+});
+---
+<svg class="scene" viewBox="0 0 960 640" preserveAspectRatio="xMaxYMid slice" aria-hidden="true" focusable="false">
+  <defs>
+    <linearGradient id="hero-wall" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#15233b" />
+      <stop offset="1" stop-color="#101b2e" />
+    </linearGradient>
+    <linearGradient id="hero-floor" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0f1a2c" />
+      <stop offset="1" stop-color="#0a1622" />
+    </linearGradient>
+  </defs>
+
+  <g class="room">
+    <rect x="0" y="0" width="960" height="336" fill="url(#hero-wall)" />
+    <rect x="0" y="336" width="960" height="304" fill="url(#hero-floor)" />
+    <g stroke="#ffffff" stroke-opacity="0.06" stroke-width="1">
+      <path d="M0 336H960" />
+      <path d="M700 336L260 640M760 336L560 640M820 336L880 640M640 336L-60 640M880 336L1180 640" />
+      <path d="M0 400H960M0 480H960M0 580H960" stroke-opacity="0.035" />
+    </g>
+    <!-- window light on the back wall -->
+    <rect x="736" y="66" width="112" height="128" rx="6" fill="#1b2c48" stroke="#ffffff" stroke-opacity="0.06" />
+    <path d="M792 66v128M736 130h112" stroke="#ffffff" stroke-opacity="0.06" />
+    <!-- door, with its marked zone (config/zones*.yaml) -->
+    <rect x="868" y="150" width="78" height="186" rx="3" fill="#0d1729" stroke="#ffffff" stroke-opacity="0.08" />
+    <circle cx="880" cy="248" r="3" fill="#ffffff" fill-opacity="0.18" />
+    <rect class="zone" x="852" y="140" width="104" height="292" rx="4" fill="#f59e0b" fill-opacity="0.06" stroke="#f59e0b" stroke-opacity="0.55" stroke-dasharray="6 5" />
+    <text class="zone-label" x="858" y="132">door zone</text>
+    <!-- desk, monitor, keyboard -->
+    <rect x="396" y="338" width="150" height="8" rx="2" fill="#2a3a55" />
+    <path d="M406 346v74M536 346v74" stroke="#2a3a55" stroke-width="5" />
+    <rect x="420" y="286" width="56" height="40" rx="3" fill="#1e2c45" stroke="#7aa2d6" stroke-opacity="0.35" />
+    <path d="M448 326v12" stroke="#2a3a55" stroke-width="4" />
+    <rect x="472" y="333" width="34" height="4" rx="1.5" fill="#3a4c6a" />
+    <!-- chair -->
+    <path d="M532 364h44M566 364v-46M540 364v52M570 364v52" stroke="#2a3a55" stroke-width="5" stroke-linecap="round" />
+  </g>
+
+  <!-- object detections: thin boxes named by COCO class, as office_monitor.py draws them -->
+  <g class="objects">
+    <rect x="416" y="282" width="64" height="48" fill="none" stroke="#fde047" stroke-opacity="0.85" stroke-width="1.2" />
+    <text x="416" y="277">tv</text>
+    <rect x="687" y="202" width="14" height="23" fill="none" stroke="#fde047" stroke-opacity="0.85" stroke-width="1.2" />
+    <path d="M701 213h33" stroke="#fde047" stroke-width="1" />
+    <text x="738" y="217">cell phone</text>
+  </g>
+  <rect x="690" y="205" width="8" height="17" rx="2" fill="#cbd5e1" />
+
+  {cast.map((p) => (
+    <g class="person" style={`--i:${p.i}; --c:${COLOR[p.posture]}`}>
+      <rect class="pbox" x={p.b.x1} y={p.b.y1} width={p.b.x2 - p.b.x1} height={p.b.y2 - p.b.y1} rx="2" fill="none" stroke={COLOR[p.posture]} stroke-width="2.2" />
+      <circle class="head" cx={p.head[0] + p.dx} cy={p.head[1]} r="15" fill="#0a1622" fill-opacity="0.35" stroke={COLOR[p.posture]} stroke-opacity="0.5" />
+      {SKELETON.map(([a, b]) => (
+        <line class="bone" pathLength="1" x1={p.pts[a][0]} y1={p.pts[a][1]} x2={p.pts[b][0]} y2={p.pts[b][1]} stroke={COLOR[p.posture]} stroke-width="3" stroke-linecap="round" />
+      ))}
+      {p.pts.map(([x, y], k) => (
+        <circle class="joint" cx={x} cy={y} r={k < 5 ? 2 : 3} fill="#e2e8f0" />
+      ))}
+      <g class="tag">
+        <rect x={p.b.x1 - 1} y={p.b.y1 - 20} width={p.width} height="20" fill={COLOR[p.posture]} />
+        <text x={p.b.x1 + 4} y={p.b.y1 - 6}>{p.text}</text>
+      </g>
+      {p.moment && (
+        <g class="flash">
+          <rect x={p.b.x1} y={p.b.y2 + 8} width={p.moment.length * 9 + 16} height="24" rx="4" fill="#f59e0b" />
+          <text x={p.b.x1 + (p.moment.length * 9 + 16) / 2} y={p.b.y2 + 25} text-anchor="middle">{p.moment}</text>
+        </g>
+      )}
+    </g>
+  ))}
+
+  <g class="hud">
+    <circle cx="566" cy="40" r="4" fill="#22c55e" />
+    <text x="578" y="44">camera0 · 1280×720 · every 2nd frame</text>
+  </g>
+</svg>
+
+<style>
+  .scene { width: 100%; height: 100%; }
+  .scene text { font-family: var(--font-mono); }
+  .zone-label { font-size: 12px; fill: #fbbf24; fill-opacity: 0.85; }
+  .objects text { font-size: 11px; fill: #fde047; }
+  .tag text { font-size: 12.5px; font-weight: 600; fill: #0a1622; }
+  .flash text { font-size: 13px; font-weight: 700; fill: #0a1622; letter-spacing: 0.04em; }
+  .hud text { font-size: 12px; fill: #cbd5e1; fill-opacity: 0.8; }
+
+  /* one load sequence, then still: skeletons draw, boxes land, labels, the ENTER flash */
+  @media (prefers-reduced-motion: no-preference) {
+    .room, .objects, .hud { animation: fade 700ms var(--ease-out-expo) both; }
+    .objects { animation-delay: 900ms; }
+    .hud { animation-delay: 300ms; }
+    .bone { stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw 900ms var(--ease-out-expo) forwards; animation-delay: calc(300ms + var(--i) * 260ms); }
+    .joint, .head { animation: fade 500ms ease both; animation-delay: calc(500ms + var(--i) * 260ms); }
+    .pbox { transform-box: fill-box; transform-origin: center; animation: land 600ms var(--ease-out-expo) both; animation-delay: calc(1000ms + var(--i) * 260ms); }
+    .tag { animation: fade 400ms ease both; animation-delay: calc(1400ms + var(--i) * 260ms); }
+    .flash { transform-box: fill-box; transform-origin: left center; animation: pop 500ms var(--ease-out-expo) both; animation-delay: 2300ms; }
+  }
+  @media (max-width: 768px) { .hud { display: none; } }
+  @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes draw { to { stroke-dashoffset: 0; } }
+  @keyframes land { from { opacity: 0; transform: scale(1.12); } to { opacity: 1; transform: none; } }
+  @keyframes pop { from { opacity: 0; transform: scale(0.7); } to { opacity: 1; transform: none; } }
+</style>

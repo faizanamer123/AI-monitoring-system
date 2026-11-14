@@ -1,0 +1,23 @@
+---
+/**
+ * Roomlog logo (user, 2026-11-14: "improve logo unique and also website name").
+ * The R is a wall (stem), a room in plan (bowl) and a door swing (amber leg): the enter /
+ * exit moment the monitor logs at a door zone. `variant="lockup"` is the whole word with the
+ * R drawn as the mark; `variant="mark"` is the R alone. `intro` plays the 1.34 s draw-in
+ * (wall, room, door, name) once Layout.astro sets `.brand-go` after the first paint.
+ * Sources and the rejected options: meta/brand-source/.
+ */
+import lockupRaw from '../assets/brand/lockup.svg?raw';
+import markRaw from '../assets/brand/mark.svg?raw';
+
+interface Props { intro?: boolean; variant?: 'lockup' | 'mark' }
+const { intro = false, variant = 'lockup' } = Astro.props;
+
+const raw = variant === 'lockup' ? lockupRaw : markRaw;
+const cls = ['mark', `mark--${variant}`, intro && 'mark--intro'].filter(Boolean).join(' ');
+// the link around the logo carries the name, so the SVG itself is hidden from assistive tech
+const html = raw
+  .replace(/\s(role|aria-label|aria-hidden|focusable|width|height)="[^"]*"/g, '')
+  .replace('<svg ', `<svg class="${cls}" aria-hidden="true" focusable="false" `);
+---
+<Fragment set:html={html} />
