@@ -29,6 +29,7 @@ def main():
                         help="process the labelled clips outside the test set, for training")
     parser.add_argument("--objects", default="person", choices=["person", "frame", "off"])
     parser.add_argument("--hands", action="store_true", help="also run the hand detector")
+    parser.add_argument("--tracker", default="bytetrack", choices=["bytetrack", "botsort"])
     parser.add_argument("--pack", action="store_true",
                         help="pack the track caches into parts that download reliably")
     parser.add_argument("--name", default="office-monitor-meva", help="Kaggle kernel name")
@@ -43,6 +44,7 @@ def main():
               .replace("@@REMAINDER@@", str(args.remainder))
               .replace("@@OBJECTS@@", args.objects)
               .replace("@@HANDS@@", str(args.hands))
+              .replace("@@TRACKER@@", args.tracker)
               .replace("@@PACK@@", str(args.pack)))
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
