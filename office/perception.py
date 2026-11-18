@@ -34,6 +34,8 @@ SKELETON = [
 
 DEFAULT_WEIGHTS = "models/yolo11n-pose.pt"
 TRACKER_CONFIG = str(Path(__file__).with_name("tracker.yaml"))
+TRACKERS = {"bytetrack": TRACKER_CONFIG,
+            "botsort": str(Path(__file__).with_name("tracker_botsort.yaml"))}
 
 
 @dataclass
@@ -49,7 +51,8 @@ class PersonTracker:
     the tracker's state is what keeps ids stable, so sharing it across sources would
     hand one video's ids to another."""
 
-    def __init__(self, weights=DEFAULT_WEIGHTS, conf=0.3, imgsz=640, device="auto"):
+    def __init__(self, weights=DEFAULT_WEIGHTS, conf=0.3, imgsz=640, device="auto",
+                 tracker=TRACKER_CONFIG):
         from ultralytics import YOLO
 
         from detect_hands import yolo_device
@@ -62,11 +65,12 @@ class PersonTracker:
         self.conf = conf
         self.imgsz = imgsz
         self.device = yolo_device(device)
+        self.tracker = tracker
 
     def update(self, frame_bgr, dedupe=True):
         """dedupe=False returns the tracker's raw output, duplicates included -- what
         gets cached, so the duplicate rule can still be tuned from the cache."""
-        result = self.model.track(frame_bgr, persist=True, tracker=TRACKER_CONFIG,
+        result = self.model.track(frame_bgr, persist=True, tracker=self.tracker,
                                   conf=self.conf, imgsz=self.imgsz, verbose=False,
                                   device=self.device)[0]
         boxes = result.boxes

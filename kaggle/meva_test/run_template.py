@@ -19,6 +19,7 @@ CODE_B64 = "@@CODE@@"
 CLIPS_PER_CAMERA = @@CLIPS@@
 REMAINDER = @@REMAINDER@@      # True: every clip NOT in the evenly spaced test set
 OBJECTS = "@@OBJECTS@@"
+TRACKER = "@@TRACKER@@"
 HANDS = @@HANDS@@              # also run the project's hand detector
 PACK = @@PACK@@                # pack the track caches into parts that download reliably
 HAND_WEIGHTS = ("https://github.com/faizanamer123/AI-monitoring-system/raw/main/"
@@ -127,7 +128,7 @@ if HANDS:
     (CODE / "hand_yolo.pt").write_bytes(requests.get(HAND_WEIGHTS, timeout=120).content)
     hand_args = "--hands --hand-weights hand_yolo.pt"
 sh(f"python office_monitor.py --video {listing} --weights yolo11n-pose.pt --objects {OBJECTS} "
-   f"{hand_args} --save-tracks {OUT / 'tracks'} --out {OUT / 'run'}")
+   f"--tracker {TRACKER} {hand_args} --save-tracks {OUT / 'tracks'} --out {OUT / 'run'}")
 
 if PACK:
     import hashlib

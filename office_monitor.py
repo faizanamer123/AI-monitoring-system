@@ -38,7 +38,7 @@ from office.hands import DEFAULT_WEIGHTS as HAND_WEIGHTS
 from office.hands import HandFinder
 from office.objects import DEFAULT_WEIGHTS as OBJECT_WEIGHTS
 from office.objects import ObjectDetector
-from office.perception import (DEFAULT_WEIGHTS, L_EAR, NOSE, R_EAR, SKELETON,
+from office.perception import (DEFAULT_WEIGHTS, L_EAR, NOSE, R_EAR, SKELETON, TRACKERS,
                                PersonTracker, drop_nested)
 from office.posture import POSTURES, SITTING, STANDING, UNKNOWN, WALKING, PostureTracker
 from office.skeleton import SkeletonEvents
@@ -68,6 +68,8 @@ def parse_args():
     parser.add_argument("--camera", type=int, default=0)
     parser.add_argument("--weights", default=DEFAULT_WEIGHTS)
     parser.add_argument("--conf", type=float, default=0.3, help="person detection threshold")
+    parser.add_argument("--tracker", default="bytetrack", choices=sorted(TRACKERS),
+                        help="botsort adds appearance matching to tell people apart in crowds")
     parser.add_argument("--imgsz", type=int, default=640)
     parser.add_argument("--device", default="auto")
     parser.add_argument("--every", type=int, default=2, help="process every Nth frame")
@@ -173,7 +175,7 @@ def run_source(source, name, args, store, out):
         cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 720)
     fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
 
-    tracker = PersonTracker(args.weights, args.conf, args.imgsz, args.device)
+    tracker = PersonTracker(args.weights, args.conf, args.imgsz, args.device, TRACKERS[args.tracker])
     objects = (ObjectDetector(args.object_weights, args.objects, device=args.device)
                if args.objects != "off" else None)
     hands = HandFinder(args.hand_weights, device=args.device) if args.hands and objects else None
