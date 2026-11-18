@@ -42,6 +42,11 @@ REACH = 0.5         # computer centre within the person box widened by this frac
 # to require, so wrists alone decide.
 HAND_MODE = "off"
 WITH_HANDS = "and"
+# A wrist the pose model places on the bottom edge of the person's box is a guess: a desk
+# webcam that shows head and shoulders puts both wrists there, out of frame, so "and" could
+# never be met while the hand detector saw the hand on the phone every frame. With no wrist
+# really in view, the detected hand alone is the evidence.
+EDGE_WRIST = 0.08  # wrist within this fraction of box height of the box bottom: not seen
 
 
 def _hand_on(phone_box, hand_box, widen=0.2):
@@ -52,9 +57,18 @@ def _hand_on(phone_box, hand_box, widen=0.2):
                 or phone_box[3] < y1 - my or phone_box[1] > y2 + my)
 
 
-def _evidence(by_wrist, by_hand, mode):
+def _evidence(by_wrist, by_hand, mode, wrists_seen=True):
+    if mode == "and" and not wrists_seen:
+        return by_hand
     return {"off": by_wrist, "or": by_wrist or by_hand, "and": by_wrist and by_hand,
             "hand": by_hand}[mode]
+
+
+def _seen_wrists(person):
+    """Wrists the pose model is confident about and has not pushed to the box's bottom edge."""
+    kp = person.keypoints
+    bottom = person.box[3] - EDGE_WRIST * (person.box[3] - person.box[1])
+    return [kp[i, :2] for i in (L_WRIST, R_WRIST) if kp[i, 2] >= MIN_CONF and kp[i, 1] < bottom]
 
 
 def _head(kp):
@@ -82,7 +96,7 @@ def classify_activity(person, posture, things, hand_mode=None):
     kp = person.keypoints
     scale = _scale(person)
     head = _head(kp)
-    wrists = [kp[i, :2] for i in (L_WRIST, R_WRIST) if kp[i, 2] >= MIN_CONF]
+    wrists = _seen_wrists(person)
 
     hands = [t for t in things if t.name == "hand" and _near_person(t.box, person, 0.25)]
     holding = False
@@ -92,10 +106,10 @@ def classify_activity(person, posture, things, hand_mode=None):
         if head is not None and np.linalg.norm(where - head) <= CALL_DIST * scale and _evidence(
                 any(np.linalg.norm(w - head) <= CALL_HAND * scale for w in wrists),
                 in_hand and any(np.linalg.norm(centre(h.box) - head) <= CALL_HAND * scale
-                                for h in hands), hand_mode):
+                                for h in hands), hand_mode, bool(wrists)):
             return ON_CALL
         if _evidence(any(np.linalg.norm(where - w) <= HOLD_DIST * scale for w in wrists), in_hand,
-                     hand_mode):
+                     hand_mode, bool(wrists)):
             holding = True
     if holding:
         return USING_PHONE
