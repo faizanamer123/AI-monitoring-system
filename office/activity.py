@@ -46,6 +46,10 @@ WITH_HANDS = "and"
 # webcam that shows head and shoulders puts both wrists there, out of frame, so "and" could
 # never be met while the hand detector saw the hand on the phone every frame. With no wrist
 # really in view, the detected hand alone is the evidence.
+# Once a call has started it ends only when the phone or hand moves clearly away: at the
+# strict limits a phone shifted on the ear (0.41-0.48 against 0.4 in a webcam test) flipped
+# the call to phone use and back several times a minute.
+CALL_STAY = 1.5
 SHOULDERS_TO_TORSO = 1.25
 EDGE_WRIST = 0.08 # wrist within this fraction of box height of the box bottom: not seen
 
@@ -102,9 +106,11 @@ def _near_person(box, person, widen):
     return x1 - mx <= cx <= x2 + mx and y1 - my <= cy <= y2 + my
 
 
-def classify_activity(person, posture, things, hand_mode=None):
-    """One frame: on_call / using_phone / working / unknown."""
+def classify_activity(person, posture, things, hand_mode=None, in_call=False):
+    """One frame: on_call / using_phone / working / unknown. in_call: the person is already
+    on a call, so the looser limits that end one apply."""
     hand_mode = hand_mode or HAND_MODE
+    stay = CALL_STAY if in_call else 1.0
     kp = person.keypoints
     scale = _scale(person)
     head = _head(kp)
@@ -115,9 +121,9 @@ def classify_activity(person, posture, things, hand_mode=None):
     for phone in (t for t in things if t.name == "cell phone" and _near_person(t.box, person, 0.25)):
         where = centre(phone.box)
         in_hand = any(_hand_on(phone.box, h.box) for h in hands)
-        if head is not None and np.linalg.norm(where - head) <= CALL_DIST * scale and _evidence(
-                any(np.linalg.norm(w - head) <= CALL_HAND * scale for w in wrists),
-                in_hand and any(np.linalg.norm(centre(h.box) - head) <= CALL_HAND * scale
+        if head is not None and np.linalg.norm(where - head) <= CALL_DIST * stay * scale and _evidence(
+                any(np.linalg.norm(w - head) <= CALL_HAND * stay * scale for w in wrists),
+                in_hand and any(np.linalg.norm(centre(h.box) - head) <= CALL_HAND * stay * scale
                                 for h in hands), hand_mode, bool(wrists)):
             return ON_CALL
         if _evidence(any(np.linalg.norm(where - w) <= HOLD_DIST * scale for w in wrists), in_hand,
@@ -140,15 +146,19 @@ class ActivityTracker:
         self.window_s = window_s
         self.hand_mode = hand_mode
         self.history = {}
+        self.current = {}
 
     def update(self, person, posture, things, t):
         history = self.history.setdefault(person.track_id, deque())
-        history.append((t, classify_activity(person, posture, things, self.hand_mode)))
+        in_call = self.current.get(person.track_id) == ON_CALL
+        history.append((t, classify_activity(person, posture, things, self.hand_mode, in_call)))
         while history and t - history[0][0] > self.window_s:
             history.popleft()
         votes = [label for _, label in history]
         # ties to the most recent label -- deterministic, see PostureTracker
-        return max(reversed(votes), key=votes.count)
+        self.current[person.track_id] = max(reversed(votes), key=votes.count)
+        return self.current[person.track_id]
 
     def forget(self, track_id):
         self.history.pop(track_id, None)
+        self.current.pop(track_id, None)

@@ -13,7 +13,7 @@ import numpy as np
 import pytest
 import torch
 
-from office.activity import ON_CALL, USING_PHONE, WORKING, classify_activity
+from office.activity import ON_CALL, USING_PHONE, WORKING, ActivityTracker, classify_activity
 from office.cache import TrackWriter, read_tracks
 from office.events import EventLog, PostureChanges, summarise
 from office.objects import Thing
@@ -321,6 +321,18 @@ def test_a_call_at_a_close_webcam_is_measured_against_the_shoulders():
     person = Person(track_id=1, box=(216, 121, 1102, 714), score=0.9, keypoints=kp)
     things = [Thing("cell phone", (548, 293, 620, 410), 0.8), Thing("hand", (475, 255, 630, 425), 0.6)]
     assert classify_activity(person, SITTING, things, "and") == ON_CALL
+
+
+def test_a_call_that_has_started_survives_the_phone_shifting_on_the_ear():
+    # torso 50: the phone 0.48 torsos from the head (limit 0.4) and the wrist 0.5 (limit 0.6)
+    shifted = with_head_and_wrists(skeleton(), head=(100, 70), wrists=[(125, 70)])
+    things = [phone_at(124, 70)]
+    assert classify_activity(shifted, SITTING, things) == USING_PHONE     # cannot start a call
+    tracker = ActivityTracker(window_s=1.5)
+    held = with_head_and_wrists(skeleton(), head=(100, 70), wrists=[(110, 75)])
+    for t in (0.0, 0.5, 1.0, 1.5):
+        tracker.update(held, SITTING, [phone_at(108, 72)], t)
+    assert all(tracker.update(shifted, SITTING, things, t) == ON_CALL for t in (2.0, 2.5, 3.0, 3.5))
 
 
 def test_a_visible_wrist_away_from_the_phone_still_blocks_the_hand():
