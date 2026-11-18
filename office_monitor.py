@@ -47,6 +47,10 @@ from office.zones import at_door, doors_for, load_zones
 
 VIDEO_SUFFIXES = {".mp4", ".avi", ".mov", ".mkv"}
 HOLD_UNKNOWN_S = 10.0
+# An activity (phone, call, computer) must last this long to be written to the timeline:
+# a phone glimpsed for a moment is not phone use. On MEVA with the hand detector, phone
+# precision / recall was 0.59 / 0.47 at 1 s, 0.70 / 0.38 at 2 s and 0.79 / 0.27 at 3 s.
+ACTIVITY_MIN_S = 2.0
 COLORS = {SITTING: (255, 160, 0), STANDING: (0, 200, 0), WALKING: (0, 140, 255),
           UNKNOWN: (160, 160, 160)}
 
@@ -269,7 +273,8 @@ class Rules:
                             hold_unknown=HOLD_UNKNOWN_S)
         # presence is the posture log's job; this one only records what people do
         self.activity_log = EventLog(name, kind="activity", presence=False,
-                                     lost_after=lost_after, confirm_s=confirm_s)
+                                     lost_after=lost_after, confirm_s=confirm_s,
+                                     min_segment=ACTIVITY_MIN_S)
         self.store = store
 
     def step(self, t, raw_people, things=()):
