@@ -305,6 +305,19 @@ def test_a_hand_raised_with_the_phone_counts_as_a_call():
     assert classify_activity(person, SITTING, [phone_at(106, 74), hand_at(108, 78)], "hand") == ON_CALL
 
 
+def test_with_wrists_out_of_frame_a_hand_on_the_phone_is_enough():
+    """A desk webcam: the pose model parks both wrists on the box's bottom edge."""
+    person = with_head_and_wrists(skeleton(), head=(100, 70), wrists=[(80, 228), (120, 228)])
+    things = [phone_at(102, 150), hand_at(104, 152)]
+    assert classify_activity(person, SITTING, things, "and") == USING_PHONE
+
+
+def test_a_visible_wrist_away_from_the_phone_still_blocks_the_hand():
+    person = with_head_and_wrists(skeleton(), head=(100, 70), wrists=[(160, 180)])
+    things = [phone_at(102, 150), hand_at(104, 152)]
+    assert classify_activity(person, SITTING, things, "and") == UNKNOWN
+
+
 def test_with_the_hand_detector_off_wrists_alone_decide():
     person = with_head_and_wrists(skeleton(), head=(100, 70), wrists=[(100, 160)])
     rules = Rules("cam", NoStore())
