@@ -23,7 +23,7 @@ from collections import deque
 import numpy as np
 
 from .objects import COMPUTER, centre
-from .perception import L_EAR, L_WRIST, NOSE, R_EAR, R_WRIST
+from .perception import L_EAR, L_SHOULDER, L_WRIST, NOSE, R_EAR, R_SHOULDER, R_WRIST
 from .posture import MIN_CONF, SITTING, UNKNOWN, torso_length
 
 ON_CALL, USING_PHONE, WORKING = "on_call", "using_phone", "working"
@@ -46,7 +46,8 @@ WITH_HANDS = "and"
 # webcam that shows head and shoulders puts both wrists there, out of frame, so "and" could
 # never be met while the hand detector saw the hand on the phone every frame. With no wrist
 # really in view, the detected hand alone is the evidence.
-EDGE_WRIST = 0.08  # wrist within this fraction of box height of the box bottom: not seen
+SHOULDERS_TO_TORSO = 1.25
+EDGE_WRIST = 0.08 # wrist within this fraction of box height of the box bottom: not seen
 
 
 def _hand_on(phone_box, hand_box, widen=0.2):
@@ -78,9 +79,20 @@ def _head(kp):
 
 
 def _scale(person):
-    """Torso length, or a third of the box height when the torso is not visible."""
-    torso = torso_length(person.keypoints)
-    return torso if torso else (person.box[3] - person.box[1]) / 3
+    """Torso length; when the hips are hidden, an estimate from the box and the shoulders.
+
+    A third of the box height undershoots for a desk webcam's head-and-shoulders view: the
+    box is mostly head, so a phone at the ear sat 0.66 "torsos" from the head (limit 0.4).
+    A torso is about 1.25 shoulder widths, which only ever enlarges the estimate here.
+    """
+    kp = person.keypoints
+    torso = torso_length(kp)
+    if torso:
+        return torso
+    estimate = (person.box[3] - person.box[1]) / 3
+    if kp[L_SHOULDER, 2] >= MIN_CONF and kp[R_SHOULDER, 2] >= MIN_CONF:
+        estimate = max(estimate, SHOULDERS_TO_TORSO * np.linalg.norm(kp[L_SHOULDER, :2] - kp[R_SHOULDER, :2]))
+    return estimate
 
 
 def _near_person(box, person, widen):

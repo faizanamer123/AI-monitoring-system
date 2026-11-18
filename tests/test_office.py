@@ -312,6 +312,17 @@ def test_with_wrists_out_of_frame_a_hand_on_the_phone_is_enough():
     assert classify_activity(person, SITTING, things, "and") == USING_PHONE
 
 
+def test_a_call_at_a_close_webcam_is_measured_against_the_shoulders():
+    """Hips out of frame: the box is mostly head, so its height undersells body size."""
+    kp = np.zeros((17, 3))
+    kp[NOSE] = [700, 320, 0.9]
+    kp[L_SHOULDER], kp[R_SHOULDER] = [460, 600, 0.9], [930, 600, 0.9]   # 470 px apart
+    kp[R_WRIST] = [560, 420, 0.9]
+    person = Person(track_id=1, box=(216, 121, 1102, 714), score=0.9, keypoints=kp)
+    things = [Thing("cell phone", (548, 293, 620, 410), 0.8), Thing("hand", (475, 255, 630, 425), 0.6)]
+    assert classify_activity(person, SITTING, things, "and") == ON_CALL
+
+
 def test_a_visible_wrist_away_from_the_phone_still_blocks_the_hand():
     person = with_head_and_wrists(skeleton(), head=(100, 70), wrists=[(160, 180)])
     things = [phone_at(102, 150), hand_at(104, 152)]
