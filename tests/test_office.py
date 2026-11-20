@@ -532,9 +532,22 @@ def test_an_unreadable_person_keeps_their_posture_for_ten_seconds():
         t = i * 0.1
         unreadable = skeleton(knee_drop=None, box_height=2.0)
         unreadable.keypoints[[L_HIP, R_HIP], 2] = 0.1     # no torso, so no evidence at all
+        unreadable.keypoints[NOSE] = [100, 70, 0.9]       # but enough points to be a person
         rules.step(t, [unreadable if 10 <= t < 18 else skeleton(knee_drop=0.1)])
     posture = [e for e in rules.finish() if e.kind == "posture"]
     assert len(posture) == 1
+
+
+def test_a_detection_with_too_few_body_points_is_not_a_person():
+    """A dark chair at a webcam's edge, detected with a high score but almost no keypoints."""
+    chair = skeleton(knee_drop=0.1)
+    chair.keypoints[:, 2] = 0.1
+    chair.keypoints[[L_SHOULDER, R_SHOULDER], 2] = 0.9
+    rules = Rules("cam", NoStore())
+    for i in range(50):
+        people, _, _ = rules.step(i * 0.1, [chair])
+        assert people == []
+    assert rules.finish() == []
 
 
 def test_enter_and_exit_at_the_edge_only():
