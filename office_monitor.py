@@ -47,6 +47,12 @@ from office.zones import at_door, doors_for, load_zones
 
 VIDEO_SUFFIXES = {".mp4", ".avi", ".mov", ".mkv"}
 HOLD_UNKNOWN_S = 10.0
+# A detection showing fewer confident body points than this is not treated as a person.
+# A dark chair at a webcam's edge was detected as one at scores up to 0.88 but showed 0-2
+# points in 81% of its frames; real people showed 3 or more in 99% of frames on MEVA and
+# in every frame on the webcam.
+MIN_POINTS = 3
+POINT_CONF = 0.5
 # An activity (phone, call, computer) must last this long to be written to the timeline:
 # a phone glimpsed for a moment is not phone use. On MEVA with the hand detector, phone
 # precision / recall was 0.59 / 0.47 at 1 s, 0.70 / 0.38 at 2 s and 0.79 / 0.27 at 3 s.
@@ -280,7 +286,8 @@ class Rules:
         self.store = store
 
     def step(self, t, raw_people, things=()):
-        people = drop_nested(raw_people)
+        people = [p for p in drop_nested(raw_people)
+                  if (p.keypoints[:, 2] >= POINT_CONF).sum() >= MIN_POINTS]
         if self.stitcher is not None:
             people = self.stitcher.update(people, t)
         seated_spot = {p.track_id: not self.seats or at_door(p.box, self.seats) for p in people}
