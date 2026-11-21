@@ -50,6 +50,11 @@ tqdm==4.70.0
 # `pip check` then complains that opencv-python is missing -- expected, contrib
 # provides the same cv2 module.
 
+# --- face check-in / check-out (checkin.py, office/faces.py) ---
+# Runs InsightFace's ONNX models directly; the insightface package itself needs a C++
+# compiler on Windows. The models download on first use into models/face/.
+onnxruntime==1.32.0
+
 # --- only for the original UNet segmentation pipeline (train.py, demo1.py) ---
 matplotlib==3.11.1
 # albumentations       # uncomment if you revive train.py
