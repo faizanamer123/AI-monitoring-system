@@ -76,7 +76,10 @@ def parse_args():
     parser.add_argument("--conf", type=float, default=0.3, help="person detection threshold")
     parser.add_argument("--tracker", default="bytetrack", choices=sorted(TRACKERS),
                         help="botsort adds appearance matching to tell people apart in crowds")
-    parser.add_argument("--imgsz", type=int, default=640)
+    # 960 px: on 60 MEVA 1080p clips the pose model found people in 61% of labelled person
+    # time against 50% at 640 px (sit/stand F1 0.29 -> 0.36, enter/exit 0.39 -> 0.50), at
+    # 191 ms per frame on a laptop CPU instead of 109.
+    parser.add_argument("--imgsz", type=int, default=960)
     parser.add_argument("--device", default="auto")
     parser.add_argument("--every", type=int, default=2, help="process every Nth frame")
     parser.add_argument("--out", default="../results/runs")
