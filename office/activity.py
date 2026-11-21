@@ -31,8 +31,13 @@ ACTIVITIES = (ON_CALL, USING_PHONE, WORKING)
 
 # A phone held in front of the chest is within 0.7 torso lengths of the head, so that
 # limit called most phone users "on a call": 316 false alarms against 40 real calls on MEVA.
-CALL_DIST = 0.4     # phone centre within this many torso lengths of the head
-CALL_HAND = 0.6     # and a wrist raised to within this many of the head
+# Tuned for the pose model at 960 px, which finds more people and hands: at the 640 px
+# limits (0.4 / 0.6 / 0.6) false calls on the 60 MEVA clips rose from 5 to 33. These give
+# 5 found / 15 false there while webcam calls, where the wrist sits about 0.47 from the
+# head, stay unbroken. A wrist limit of 0.45 gave 7 false calls but broke webcam calls.
+CALL_DIST = 0.3     # phone centre within this many torso lengths of the head
+CALL_HAND = 0.5     # and a wrist raised to within this many of the head
+CALL_HAND_BOX = 0.45  # and, with the hand detector, a detected hand's centre within this many
 HOLD_DIST = 0.6     # ... of a wrist
 REACH = 0.5         # computer centre within the person box widened by this fraction
 # How detected hands (office/hands.py) combine with pose wrists as evidence that a phone is
@@ -48,8 +53,9 @@ WITH_HANDS = "and"
 # really in view, the detected hand alone is the evidence.
 # Once a call has started it ends only when the phone or hand moves clearly away: at the
 # strict limits a phone shifted on the ear (0.41-0.48 against 0.4 in a webcam test) flipped
-# the call to phone use and back several times a minute.
-CALL_STAY = 1.5
+# the call to phone use and back several times a minute. 2x, because the 0.3 start limit
+# gave only 0.45 to stay at 1.5x and still broke a webcam call.
+CALL_STAY = 2.0
 SHOULDERS_TO_TORSO = 1.25
 EDGE_WRIST = 0.08 # wrist within this fraction of box height of the box bottom: not seen
 
@@ -123,7 +129,7 @@ def classify_activity(person, posture, things, hand_mode=None, in_call=False):
         in_hand = any(_hand_on(phone.box, h.box) for h in hands)
         if head is not None and np.linalg.norm(where - head) <= CALL_DIST * stay * scale and _evidence(
                 any(np.linalg.norm(w - head) <= CALL_HAND * stay * scale for w in wrists),
-                in_hand and any(np.linalg.norm(centre(h.box) - head) <= CALL_HAND * stay * scale
+                in_hand and any(np.linalg.norm(centre(h.box) - head) <= CALL_HAND_BOX * stay * scale
                                 for h in hands), hand_mode, bool(wrists)):
             return ON_CALL
         if _evidence(any(np.linalg.norm(where - w) <= HOLD_DIST * scale for w in wrists), in_hand,
