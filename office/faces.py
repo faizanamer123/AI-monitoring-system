@@ -25,8 +25,13 @@ import cv2
 import numpy as np
 
 MODEL_DIR = Path(__file__).resolve().parent.parent / "models" / "face"
-MODEL_URL = "https://github.com/deepinsight/insightface/releases/download/v0.7/buffalo_s.zip"
-DETECTOR, EMBEDDER = "det_500m.onnx", "w600k_mbf.onnx"
+MODEL_URL = "https://github.com/deepinsight/insightface/releases/download/v0.7/{pack}.zip"
+# InsightFace model packs: (face finder, fingerprint model). buffalo_s is small and fast
+# (2 + 13 MB); buffalo_l is larger (16 + 166 MB) and holds up better to turned faces and
+# poor light. Fingerprints from one pack cannot be compared with the other's.
+PACKS = {"buffalo_s": ("det_500m.onnx", "w600k_mbf.onnx"),
+         "buffalo_l": ("det_10g.onnx", "w600k_r50.onnx")}
+DEFAULT_PACK = "buffalo_s"
 
 # Where ArcFace expects the eyes, nose tip and mouth corners in its 112x112 input.
 ARCFACE_POINTS = np.array([[38.2946, 51.6963], [73.5318, 51.5014], [56.0252, 71.7366],
@@ -36,19 +41,21 @@ MATCH = 0.40        # cosine similarity needed to call a face an enrolled person
 MIN_FACE = 40       # px: a narrower face gives an unreliable fingerprint and is skipped
 
 
-def ensure_models(folder=MODEL_DIR):
-    """Download InsightFace's buffalo_s pack on first use, keeping only the two models used."""
-    folder = Path(folder)
-    if all((folder / name).is_file() for name in (DETECTOR, EMBEDDER)):
-        return folder
+def ensure_models(pack=DEFAULT_PACK, root=MODEL_DIR):
+    """The pack's two model files, downloaded on first use (the other models are not kept)."""
+    folder = Path(root) / pack
+    paths = [folder / name for name in PACKS[pack]]
+    if all(p.is_file() for p in paths):
+        return paths
     folder.mkdir(parents=True, exist_ok=True)
-    print(f"downloading face models from {MODEL_URL}", flush=True)
-    with urllib.request.urlopen(MODEL_URL, timeout=300) as response:
-        pack = zipfile.ZipFile(io.BytesIO(response.read()))
-    for name in (DETECTOR, EMBEDDER):
-        member = next(m for m in pack.namelist() if m.endswith(name))
-        (folder / name).write_bytes(pack.read(member))
-    return folder
+    url = MODEL_URL.format(pack=pack)
+    print(f"downloading face models from {url}", flush=True)
+    with urllib.request.urlopen(url, timeout=600) as response:
+        archive = zipfile.ZipFile(io.BytesIO(response.read()))
+    for path in paths:
+        member = next(m for m in archive.namelist() if m.endswith(path.name))
+        path.write_bytes(archive.read(member))
+    return paths
 
 
 def _session(path):
@@ -77,8 +84,8 @@ class FaceFinder:
 
     STRIDES = (8, 16, 32)
 
-    def __init__(self, folder=None, size=640, threshold=0.5, nms=0.4):
-        self.session = _session(ensure_models(folder or MODEL_DIR) / DETECTOR)
+    def __init__(self, pack=DEFAULT_PACK, size=640, threshold=0.5, nms=0.4):
+        self.session = _session(ensure_models(pack)[0])
         self.input = self.session.get_inputs()[0].name
         self.size, self.threshold, self.nms = size, threshold, nms
         self.centres = {}
@@ -126,8 +133,8 @@ def align(image, points, size=112):
 
 
 class FaceEmbedder:
-    def __init__(self, folder=None):
-        self.session = _session(ensure_models(folder or MODEL_DIR) / EMBEDDER)
+    def __init__(self, pack=DEFAULT_PACK):
+        self.session = _session(ensure_models(pack)[1])
         self.input = self.session.get_inputs()[0].name
 
     def embed(self, image, faces):
@@ -197,14 +204,20 @@ class Attendance:
 
     A person checks in once their face has matched in `confirm` frames within `window_s`
     -- one stray match is not an arrival. With a single camera, check-out is inferred:
-    someone checked in and not seen for `away_s` checked out when last seen. An unknown
-    face that holds for the same `confirm` frames is logged at most once per `away_s`.
+    someone checked in and not seen for `away_s` checked out when last seen.
+
+    An unmatched face is logged as unknown only after `unknown_s` of unmatched faces (gaps
+    under `window_s`), and at most once per `away_s`. A check-in during that time cancels
+    it: an enrolled person walking up is often unmatched while still far away (a friend
+    scored 0.38 at 10 m and 0.43-0.49 closer in a door video).
     """
 
-    def __init__(self, confirm=3, window_s=1.5, away_s=60.0):
+    def __init__(self, confirm=3, window_s=1.5, away_s=60.0, unknown_s=2.0):
         self.confirm, self.window_s, self.away_s = confirm, window_s, away_s
+        self.unknown_s = unknown_s
         self.seen = {}
-        self.unknown = _Seen()
+        self.unknown_since = None
+        self.unknown_last = -np.inf
         self.last_unknown = -np.inf
 
     def _count(self, seen, t):
@@ -216,11 +229,9 @@ class Attendance:
     def update(self, t, matches):
         """matches: (name or None, similarity) per face in this frame. Returns new events."""
         events = []
+        unknown = [sim for name, sim in matches if name is None]
         for name, sim in matches:
             if name is None:
-                if self._count(self.unknown, t) and t - self.last_unknown > self.away_s:
-                    self.last_unknown = t
-                    events.append(Event(t, "unknown", "unknown", sim))
                 continue
             seen = self.seen.setdefault(name, _Seen())
             seen.best = max(seen.best, sim)
@@ -229,6 +240,17 @@ class Attendance:
             elif self._count(seen, t):
                 seen.present, seen.last = True, t
                 events.append(Event(seen.times[0], name, "check_in", seen.best))
+        if events:                                   # the unmatched face was probably them
+            self.unknown_since = None
+        elif unknown:
+            if self.unknown_since is None or t - self.unknown_last > self.window_s:
+                self.unknown_since = t
+            self.unknown_last = t
+            if t - self.unknown_since >= self.unknown_s and t - self.last_unknown > self.away_s:
+                # first entry for this stretch: when the face appeared; later ones: now
+                when = self.unknown_since if self.last_unknown < self.unknown_since else t
+                self.last_unknown = t
+                events.append(Event(when, "unknown", "unknown", max(unknown)))
         for name, seen in self.seen.items():
             if seen.present and t - seen.last > self.away_s:
                 seen.present, seen.best = False, 0.0
