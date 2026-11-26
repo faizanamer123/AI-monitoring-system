@@ -31,7 +31,7 @@ MODEL_URL = "https://github.com/deepinsight/insightface/releases/download/v0.7/{
 # poor light. Fingerprints from one pack cannot be compared with the other's.
 PACKS = {"buffalo_s": ("det_500m.onnx", "w600k_mbf.onnx"),
          "buffalo_l": ("det_10g.onnx", "w600k_r50.onnx")}
-DEFAULT_PACK = "buffalo_s"
+DEFAULT_PACK = "buffalo_l"   # see the comparison in commit history: far better on door videos
 
 # Where ArcFace expects the eyes, nose tip and mouth corners in its 112x112 input.
 ARCFACE_POINTS = np.array([[38.2946, 51.6963], [73.5318, 51.5014], [56.0252, 71.7366],
