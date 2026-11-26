@@ -2,15 +2,24 @@
 Face check-in / check-out at a door camera.
 
     python checkin.py enroll --name Ali                     # look at the webcam for ~5 s
-    python checkin.py enroll --name Ali --images photos/ali  # or from photos, one face each
+    python checkin.py enroll --name Ali --images photos/ali  # or from photos
     python checkin.py list
     python checkin.py remove --name Ali
+    python checkin.py rebuild                               # after adding photos by hand
     python checkin.py run --show                            # webcam 0, live window
-    python checkin.py run --video door.mp4 --away-s 600
+    python checkin.py run --video door.mp4 --away-s 600 --save-video out.mp4
+    python checkin.py --model buffalo_l run ...             # the larger face models
 
-Enrolled faces live OUTSIDE the repository (default ../faces/gallery.npz) so nobody's
-face data is ever committed. Events are appended to ../results/checkins/checkins.csv,
-with a snapshot of each unknown visitor in ../results/checkins/unknown/.
+Everything about enrolled people lives OUTSIDE the repository, in ../faces/, so nobody's
+face data is ever committed:
+    photos/<name>/          the master copy: every photo or webcam shot of that person
+    gallery_<model>.npz     fingerprints made from those photos, one file per model pack
+Fingerprints from one model pack cannot be compared with another's, so the gallery is
+rebuilt from the photos whenever they change or a different --model is used.
+To add photos of someone, copy them into photos/<name>/ and run `rebuild`.
+
+Events are appended to ../results/checkins/checkins.csv, with a snapshot of each unknown
+visitor in ../results/checkins/unknown/.
 
 With one camera, check-out is inferred: someone not seen for --away-s seconds checked
 out when last seen. A second camera facing the inside of the door would make it exact.
@@ -18,6 +27,7 @@ out when last seen. A second camera facing the inside of the door would make it 
 
 import argparse
 import csv
+import shutil
 import time
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -25,26 +35,32 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from office.faces import MATCH, MIN_FACE, Attendance, FaceEmbedder, FaceFinder, Gallery
+from office.faces import (DEFAULT_PACK, MATCH, MIN_FACE, PACKS, Attendance, FaceEmbedder,
+                          FaceFinder, Gallery)
 
-GALLERY = Path("../faces/gallery.npz")
+FACES = Path("../faces")
 OUT = Path("../results/checkins")
-ENROLL_SHOTS = 5        # fingerprints kept per person
+IMAGE_TYPES = (".jpg", ".jpeg", ".png", ".bmp", ".webp")
+ENROLL_SHOTS = 5        # webcam shots taken per enrolment
 ENROLL_GAP_S = 0.5      # between shots, so they differ a little in pose and expression
+CLEARLY_LARGEST = 1.5   # in a photo with several faces, use the largest if this much wider
 
 
 def parse_args():
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--gallery", type=Path, default=GALLERY)
+    parser.add_argument("--model", choices=sorted(PACKS), default=DEFAULT_PACK)
+    parser.add_argument("--faces", type=Path, default=FACES,
+                        help="folder holding photos/ and the galleries")
     sub = parser.add_subparsers(dest="command", required=True)
-    enroll = sub.add_parser("enroll", help="add a person")
+    enroll = sub.add_parser("enroll", help="add a person, or more photos of them")
     enroll.add_argument("--name", required=True)
     enroll.add_argument("--camera", type=int, default=0)
     enroll.add_argument("--images", type=Path, help="folder of photos instead of the webcam")
     sub.add_parser("list", help="show enrolled people")
-    remove = sub.add_parser("remove", help="delete a person")
+    remove = sub.add_parser("remove", help="delete a person: their photos and fingerprints")
     remove.add_argument("--name", required=True)
+    sub.add_parser("rebuild", help="remake the gallery from photos/ for --model")
     run = sub.add_parser("run", help="watch the door")
     run.add_argument("--camera", type=int, default=0)
     run.add_argument("--video", type=Path)
@@ -55,67 +71,126 @@ def parse_args():
                      help="not seen this long after check-in means checked out (60 s suits a demo)")
     run.add_argument("--threshold", type=float, default=MATCH)
     run.add_argument("--out", type=Path, default=OUT)
-    return parser.parse_args()
+    args = parser.parse_args()
+    args.photos = args.faces / "photos"
+    args.gallery = args.faces / f"gallery_{args.model}.npz"
+    return args
 
 
-def one_face(finder, image):
-    """The single usable face in the image, or None (none, too small, or more than one)."""
-    faces = [f for f in finder.find(image) if f.width >= MIN_FACE]
-    return faces[0] if len(faces) == 1 else None
+def main_face(finder, image):
+    """The face to enrol from a photo: the only usable one, or one clearly larger than the
+    rest (a group photo). None when there is no usable face or no clear choice."""
+    faces = sorted((f for f in finder.find(image) if f.width >= MIN_FACE),
+                   key=lambda f: f.width, reverse=True)
+    if len(faces) == 1 or (len(faces) > 1 and faces[0].width >= CLEARLY_LARGEST * faces[1].width):
+        return faces[0]
+    return None
+
+
+def photos_of(folder):
+    return sorted(p for p in folder.iterdir() if p.suffix.lower() in IMAGE_TYPES) if folder.is_dir() else []
+
+
+def fingerprints(finder, embedder, paths):
+    """One fingerprint per usable photo; the unusable ones are reported and skipped."""
+    vectors = []
+    for path in paths:
+        image = cv2.imdecode(np.fromfile(str(path), np.uint8), cv2.IMREAD_COLOR)
+        face = main_face(finder, image) if image is not None else None
+        if face is None:
+            print(f"  skipped {path.name}: no single clear face")
+            continue
+        vectors.append(embedder.embed(image, [face])[0].embedding)
+    return np.array(vectors, np.float32).reshape(-1, 512)
+
+
+def check_shots(name, vectors, gallery):
+    """Warn about shots that disagree with each other, or that look like someone else."""
+    if len(vectors) > 2:
+        agreement = (vectors @ vectors.T).mean(axis=1)
+        if agreement.min() < 0.5:
+            print(f"  warning: {name}'s photos disagree (lowest mean similarity "
+                  f"{agreement.min():.2f}); check they are all the same person")
+    for other, theirs in gallery.people.items():
+        if other != name and len(vectors) and (vectors @ theirs.T).max() >= MATCH:
+            print(f"  warning: {name} also matches {other} ({(vectors @ theirs.T).max():.2f})")
+
+
+def webcam_shots(args, finder, folder):
+    """Save ENROLL_SHOTS face crops from the webcam into the person's photo folder."""
+    cap = cv2.VideoCapture(args.camera)
+    stamp, saved, last = datetime.now().strftime("%Y%m%d-%H%M%S"), 0, 0.0
+    while saved < ENROLL_SHOTS:
+        ok, frame = cap.read()
+        if not ok:
+            break
+        face = main_face(finder, frame)
+        now = time.perf_counter()
+        if face is not None and now - last >= ENROLL_GAP_S:
+            x1, y1, x2, y2 = face.box
+            m = face.width            # keep the face's surroundings, for alignment
+            crop = frame[max(y1 - m, 0):y2 + m, max(x1 - m, 0):x2 + m]
+            folder.mkdir(parents=True, exist_ok=True)
+            cv2.imwrite(str(folder / f"webcam_{stamp}_{saved + 1}.jpg"), crop)
+            saved, last = saved + 1, now
+        view = frame.copy()
+        if face is not None:
+            cv2.rectangle(view, face.box[:2], face.box[2:], (0, 200, 0), 2)
+        cv2.putText(view, f"Enrolling {args.name}: {saved}/{ENROLL_SHOTS}  (q to cancel)",
+                    (10, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 200, 0), 2)
+        cv2.imshow("enroll", view)
+        if cv2.waitKey(1) & 0xFF == ord("q"):
+            break
+    cap.release()
+    cv2.destroyAllWindows()
+    return saved
 
 
 def enroll(args):
-    finder, embedder, gallery = FaceFinder(), FaceEmbedder(), Gallery(args.gallery)
-    vectors = []
+    finder, embedder, gallery = FaceFinder(args.model), FaceEmbedder(args.model), Gallery(args.gallery)
+    folder = args.photos / args.name
     if args.images:
-        for path in sorted(p for p in args.images.iterdir() if p.suffix.lower() in (".jpg", ".jpeg", ".png")):
-            image = cv2.imread(str(path))
-            face = one_face(finder, image) if image is not None else None
-            if face is None:
-                print(f"  skipped {path.name}: needs exactly one clear face")
-                continue
-            vectors.append(embedder.embed(image, [face])[0].embedding)
-    else:
-        cap = cv2.VideoCapture(args.camera)
-        last = 0.0
-        while len(vectors) < ENROLL_SHOTS:
-            ok, frame = cap.read()
-            if not ok:
-                break
-            face = one_face(finder, frame)
-            now = time.perf_counter()
-            if face is not None and now - last >= ENROLL_GAP_S:
-                vectors.append(embedder.embed(frame, [face])[0].embedding)
-                last = now
-            view = frame.copy()
-            if face is not None:
-                cv2.rectangle(view, face.box[:2], face.box[2:], (0, 200, 0), 2)
-            cv2.putText(view, f"Enrolling {args.name}: {len(vectors)}/{ENROLL_SHOTS}  (q to cancel)",
-                        (10, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 200, 0), 2)
-            cv2.imshow("enroll", view)
-            if cv2.waitKey(1) & 0xFF == ord("q"):
-                break
-        cap.release()
-        cv2.destroyAllWindows()
-    if not vectors:
+        added = 0
+        for path in photos_of(args.images):
+            target = folder / path.name
+            if path.resolve() != target.resolve():
+                folder.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(path, target)
+            added += 1
+        print(f"{added} photos in {folder}")
+    elif not webcam_shots(args, finder, folder):
         raise SystemExit("no usable face: nothing enrolled")
-    vectors = np.array(vectors)
-    # A shot that disagrees with the others is likely someone else or a bad frame.
-    agreement = (vectors @ vectors.T).mean(axis=1)
-    if len(vectors) > 2 and agreement.min() < 0.5:
-        print(f"  warning: shots disagree (lowest mean similarity {agreement.min():.2f})")
-    others = [(n, s) for n, s in (gallery.match(v, -1.0) for v in vectors) if n and n != args.name]
-    if others and max(s for _, s in others) >= MATCH:
-        name, sim = max(others, key=lambda x: x[1])
-        print(f"  warning: this face also matches {name} ({sim:.2f})")
+    vectors = fingerprints(finder, embedder, photos_of(folder))
+    if not len(vectors):
+        raise SystemExit(f"no usable face in {folder}: nothing enrolled")
+    check_shots(args.name, vectors, gallery)
+    gallery.remove(args.name)
     gallery.add(args.name, vectors)
     gallery.save()
-    print(f"enrolled {args.name}: {len(vectors)} shots ({len(gallery.people[args.name])} in total)")
+    print(f"enrolled {args.name} for {args.model}: {len(vectors)} usable photos")
+
+
+def rebuild(args):
+    finder, embedder = FaceFinder(args.model), FaceEmbedder(args.model)
+    gallery = Gallery(args.gallery)
+    gallery.people = {}
+    people = sorted(p for p in args.photos.iterdir() if p.is_dir()) if args.photos.is_dir() else []
+    for folder in people:
+        vectors = fingerprints(finder, embedder, photos_of(folder))
+        if len(vectors):
+            gallery.add(folder.name, vectors)
+            print(f"{folder.name}: {len(vectors)} usable photos")
+        else:
+            print(f"{folder.name}: no usable photos, left out")
+    for name, vectors in gallery.people.items():
+        check_shots(name, vectors, gallery)
+    gallery.save()
+    print(f"gallery for {args.model}: {len(gallery.people)} people -> {args.gallery}")
 
 
 def write(writer, file, started, event, source):
     when = started + timedelta(seconds=event.t)
-    writer.writerow([when.isoformat(timespec="seconds"), event.name, event.kind,
+    writer.writerow([when.isoformat(timespec="seconds"), f"{event.t:.1f}", event.name, event.kind,
                      f"{event.similarity:.2f}" if event.similarity else "", source])
     file.flush()
     print(f"{when:%H:%M:%S}  {event.kind:9s}  {event.name}", flush=True)
@@ -124,8 +199,10 @@ def write(writer, file, started, event, source):
 def run(args):
     gallery = Gallery(args.gallery)
     if not gallery.people:
-        print("nobody enrolled yet: every face will be unknown")
-    finder, embedder = FaceFinder(), FaceEmbedder()
+        hint = (f" for {args.model}; run `checkin.py --model {args.model} rebuild`"
+                if args.photos.is_dir() and any(args.photos.iterdir()) else "")
+        print(f"nobody enrolled{hint}: every face will be unknown")
+    finder, embedder = FaceFinder(args.model), FaceEmbedder(args.model)
     attendance = Attendance(away_s=args.away_s)
     source = str(args.video) if args.video else f"camera{args.camera}"
     cap = cv2.VideoCapture(str(args.video) if args.video else args.camera)
@@ -147,7 +224,8 @@ def run(args):
     with open(log, "a", newline="") as file:
         writer = csv.writer(file)
         if new:
-            writer.writerow(["time", "name", "event", "similarity", "source"])
+            # seconds: since the run started (live) or into the video
+            writer.writerow(["time", "seconds", "name", "event", "similarity", "source"])
         try:
             while True:
                 ok, frame = cap.read()
@@ -210,16 +288,29 @@ def main():
         enroll(args)
     elif args.command == "list":
         gallery = Gallery(args.gallery)
-        for name, vectors in sorted(gallery.people.items()):
-            print(f"{name}: {len(vectors)} shots")
-        if not gallery.people:
+        folders = sorted(p for p in args.photos.iterdir() if p.is_dir()) if args.photos.is_dir() else []
+        for folder in folders:
+            vectors = gallery.people.get(folder.name)
+            state = f"{len(vectors)} in the {args.model} gallery" if vectors is not None else \
+                f"not in the {args.model} gallery: run rebuild"
+            print(f"{folder.name}: {len(photos_of(folder))} photos, {state}")
+        if not folders:
             print("nobody enrolled")
     elif args.command == "remove":
-        gallery = Gallery(args.gallery)
-        if not gallery.remove(args.name):
+        folder = args.photos / args.name
+        found = folder.is_dir()
+        if found:
+            shutil.rmtree(folder)
+        for path in sorted(args.faces.glob("gallery_*.npz")):
+            gallery = Gallery(path)
+            if gallery.remove(args.name):
+                gallery.save()
+                found = True
+        if not found:
             raise SystemExit(f"{args.name} is not enrolled")
-        gallery.save()
-        print(f"removed {args.name}")
+        print(f"removed {args.name}: photos and fingerprints for every model")
+    elif args.command == "rebuild":
+        rebuild(args)
     else:
         run(args)
 

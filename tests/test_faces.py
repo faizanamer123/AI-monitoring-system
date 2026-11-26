@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from office.faces import Attendance, Gallery
+from office.faces import Attendance, Face, Gallery
 
 
 def unit(seed):
@@ -61,9 +61,41 @@ def test_the_end_of_a_run_checks_everyone_out():
 
 def test_an_unknown_face_is_logged_once_per_away_time():
     attendance = Attendance(away_s=10.0)
-    frames = [(i * 0.3, [(None, 0.1)]) for i in range(40)]           # 12 s of a stranger
+    frames = [(i * 0.3, [(None, 0.1)]) for i in range(50)]           # 15 s of a stranger
     events = run(attendance, frames)
     assert [(e.kind, e.name) for e in events] == [("unknown", "unknown")] * 2
+    assert events[0].t == 0.0 and events[1].t > 10.0
+
+
+def test_a_brief_unknown_face_is_not_logged():
+    frames = [(i * 0.3, [(None, 0.1)]) for i in range(5)]            # 1.2 s, under 2 s
+    assert run(Attendance(), frames) == []
+
+
+def test_an_enrolled_person_walking_up_is_not_logged_as_unknown_first():
+    """Far away they do not match yet; closer they check in. One arrival, no visitor."""
+    frames = [(i * 0.3, [(None, 0.38)]) for i in range(6)]           # 0-1.5 s unmatched
+    frames += [(1.8 + i * 0.3, [("ali", 0.45)]) for i in range(3)]   # then matched
+    frames += [(2.7 + i * 0.3, [(None, 0.36)]) for i in range(4)]    # unmatched again, briefly
+    events = run(Attendance(), frames)
+    assert [(e.kind, e.name) for e in events] == [("check_in", "ali")]
+
+
+class StubFinder:
+    def __init__(self, widths):
+        self.widths = widths
+
+    def find(self, image):
+        return [Face((0, 0, w, w), 0.9, np.zeros((5, 2), np.float32)) for w in self.widths]
+
+
+def test_a_photo_enrolls_its_only_face_or_its_clearly_largest():
+    from checkin import main_face
+    assert main_face(StubFinder([120]), None).width == 120
+    assert main_face(StubFinder([60, 200, 90]), None).width == 200     # a group photo
+    assert main_face(StubFinder([120, 100]), None) is None             # no clear choice
+    assert main_face(StubFinder([30]), None) is None                   # too small
+    assert main_face(StubFinder([]), None) is None
 
 
 def test_the_gallery_matches_the_closest_person_above_the_threshold():
