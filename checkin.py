@@ -49,6 +49,8 @@ def parse_args():
     run.add_argument("--camera", type=int, default=0)
     run.add_argument("--video", type=Path)
     run.add_argument("--show", action="store_true")
+    run.add_argument("--save-video", type=Path, metavar="MP4",
+                     help="also write the annotated frames to this file")
     run.add_argument("--away-s", type=float, default=60.0,
                      help="not seen this long after check-in means checked out (60 s suits a demo)")
     run.add_argument("--threshold", type=float, default=MATCH)
@@ -137,6 +139,7 @@ def run(args):
     new = not log.is_file()
     started, clock = datetime.now(), time.perf_counter()
     frames = 0
+    video, recent = None, []        # annotated output; latest events shown on screen
     with open(log, "a", newline="") as file:
         writer = csv.writer(file)
         if new:
@@ -157,10 +160,11 @@ def run(args):
                     matches.append((face.name, face.similarity))
                 for event in attendance.update(t, matches):
                     write(writer, file, started, event, source)
+                    recent.append(f"{event.t:5.1f}s  {event.kind}  {event.name}")
                     if event.kind == "unknown":
                         stamp = (started + timedelta(seconds=event.t)).strftime("%Y%m%d-%H%M%S")
                         cv2.imwrite(str(unknown_dir / f"{stamp}.jpg"), frame)
-                if args.show:
+                if args.show or args.save_video:
                     for face in faces:
                         known = face.name is not None
                         colour = (0, 200, 0) if known else (0, 0, 255)
@@ -172,6 +176,16 @@ def run(args):
                     inside = sorted(n for n, s in attendance.seen.items() if s.present)
                     cv2.putText(frame, "in: " + (", ".join(inside) or "-"), (10, 30),
                                 cv2.FONT_HERSHEY_SIMPLEX, 0.8, (255, 255, 255), 2)
+                    for row, event in enumerate(recent[-3:]):
+                        cv2.putText(frame, event, (10, 65 + 30 * row), cv2.FONT_HERSHEY_SIMPLEX,
+                                    0.7, (0, 255, 255), 2)
+                if args.save_video:
+                    if video is None:
+                        args.save_video.parent.mkdir(parents=True, exist_ok=True)
+                        video = cv2.VideoWriter(str(args.save_video), cv2.VideoWriter_fourcc(*"mp4v"),
+                                                fps if not live else 10.0, frame.shape[1::-1])
+                    video.write(frame)
+                if args.show:
                     cv2.imshow("check-in", frame)
                     if cv2.waitKey(1) & 0xFF == ord("q"):
                         break
@@ -179,6 +193,8 @@ def run(args):
             for event in attendance.close():
                 write(writer, file, started, event, source)
             cap.release()
+            if video is not None:
+                video.release()
             cv2.destroyAllWindows()
     elapsed = time.perf_counter() - clock
     print(f"{frames} frames in {elapsed:.0f}s ({frames / max(elapsed, 1e-9):.1f} fps); log: {log}")
