@@ -132,6 +132,10 @@ def run(args):
     if not cap.isOpened():
         raise SystemExit(f"could not open {source}")
     live = args.video is None
+    if not live:
+        # phone videos store "rotate 90" as a flag that this OpenCV build ignores by default,
+        # and the face finder only finds upright faces
+        cap.set(cv2.CAP_PROP_ORIENTATION_AUTO, 1)
     fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
     unknown_dir = args.out / "unknown"
     unknown_dir.mkdir(parents=True, exist_ok=True)
