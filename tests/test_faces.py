@@ -1,9 +1,9 @@
-"""Check-in / check-out logic and the face gallery, without the face models."""
+"""Face tracking, check-in / check-out logic and the face gallery, without the face models."""
 
 import numpy as np
 import pytest
 
-from office.faces import Attendance, Face, Gallery
+from office.faces import Attendance, Face, FaceTracks, Gallery
 
 
 def unit(seed):
@@ -11,74 +11,127 @@ def unit(seed):
     return v / np.linalg.norm(v)
 
 
-def run(attendance, frames):
+def face_at(x, width=60):
+    return Face((x, 100, x + width, 100 + width), 0.9, np.zeros((5, 2), np.float32))
+
+
+def run(frames, attendance=None, tracks=None):
+    """frames: (t, [(x, name or None, similarity)]) -- each face's position and match."""
+    attendance = attendance or Attendance()
+    tracks = tracks or FaceTracks()
     events = []
-    for t, matches in frames:
-        events += attendance.update(t, matches)
+    for t, seen in frames:
+        faces = [face_at(x) for x, _, _ in seen]
+        tracked = tracks.assign(t, faces)
+        for face, (_, name, sim) in zip(faces, seen):
+            if tracks.needs_check(face.track, t):
+                tracks.record(face.track, t, name, sim)
+        events += attendance.update(t, tracked)
     return events
 
 
-def test_a_person_checks_in_after_three_matches_within_the_window():
-    events = run(Attendance(), [(0.0, [("ali", 0.8)]), (0.3, [("ali", 0.8)]), (0.6, [("ali", 0.9)])])
+def walk(start, end, name, sim, x=100, step=0.3):
+    return [(round(start + i * step, 3), [(x, name, sim)])
+            for i in range(int(round((end - start) / step)) + 1)]
+
+
+def test_a_person_checks_in_after_three_matches_in_their_track():
+    events = run(walk(0.0, 0.6, "ali", 0.8))
     assert [(e.kind, e.name, e.t) for e in events] == [("check_in", "ali", 0.0)]
-    assert events[0].similarity == 0.9
 
 
-def test_one_stray_match_is_not_an_arrival():
-    events = run(Attendance(), [(0.0, [("ali", 0.5)]), (5.0, [("ali", 0.5)]), (10.0, [("ali", 0.5)])])
-    assert events == []
+def test_matches_spread_over_separate_tracks_are_not_an_arrival():
+    """One stray match each time a face appears is not someone arriving."""
+    frames = [(t, [(100, "ali", 0.5)]) for t in (0.0, 5.0, 10.0)]   # 5 s gaps end each track
+    assert run(frames) == []
 
 
 def test_a_person_checks_in_only_once_while_present():
-    frames = [(i * 0.3, [("ali", 0.8)]) for i in range(30)]
-    events = run(Attendance(), frames)
+    assert [e.kind for e in run(walk(0.0, 9.0, "ali", 0.8))] == ["check_in"]
+
+
+def test_a_named_face_stays_present_while_turned_away():
+    """Once the track is named, unmatched frames (a turned head) do not end the visit."""
+    frames = walk(0.0, 0.6, "ali", 0.8) + walk(0.9, 6.0, None, 0.2)
+    attendance = Attendance(away_s=2.0)
+    events = run(frames, attendance)
     assert [e.kind for e in events] == ["check_in"]
+    assert attendance.seen["ali"].last == pytest.approx(6.0)
+
+
+def test_a_turned_head_never_becomes_an_unknown_visitor():
+    frames = walk(0.0, 0.6, "ali", 0.8) + walk(0.9, 6.0, None, 0.3)
+    assert [(e.kind, e.name) for e in run(frames)] == [("check_in", "ali")]
+
+
+def test_an_enrolled_person_walking_up_is_not_logged_as_unknown_first():
+    """Far away they do not match yet; closer they do. One arrival, no visitor."""
+    frames = walk(0.0, 1.5, None, 0.38) + walk(1.8, 2.4, "ali", 0.45)
+    assert [(e.kind, e.name, e.t) for e in run(frames)] == [("check_in", "ali", 1.8)]
 
 
 def test_not_seen_for_the_away_time_is_a_check_out_when_last_seen():
-    attendance = Attendance(away_s=10.0)
-    frames = [(i * 0.3, [("ali", 0.8)]) for i in range(10)]          # seen until 2.7 s
-    frames += [(t, []) for t in (5.0, 12.0, 13.0)]
-    events = run(attendance, frames)
+    frames = walk(0.0, 2.7, "ali", 0.8) + [(t, []) for t in (5.0, 12.0, 13.0)]
+    events = run(frames, Attendance(away_s=10.0))
     assert [e.kind for e in events] == ["check_in", "check_out"]
     assert [e.t for e in events] == pytest.approx([0.0, 2.7])
 
 
 def test_coming_back_after_a_check_out_is_a_new_check_in():
-    attendance = Attendance(away_s=5.0)
-    frames = [(t, [("ali", 0.8)]) for t in (0.0, 0.3, 0.6)]
-    frames += [(10.0, [])]
-    frames += [(t, [("ali", 0.8)]) for t in (20.0, 20.3, 20.6)]
-    events = run(attendance, frames)
+    frames = walk(0.0, 0.6, "ali", 0.8) + [(10.0, [])] + walk(20.0, 20.6, "ali", 0.8)
+    events = run(frames, Attendance(away_s=5.0))
     assert [(e.kind, e.t) for e in events] == [("check_in", 0.0), ("check_out", 0.6), ("check_in", 20.0)]
 
 
 def test_the_end_of_a_run_checks_everyone_out():
     attendance = Attendance()
-    run(attendance, [(t, [("ali", 0.8)]) for t in (0.0, 0.3, 0.6, 0.9)])
+    run(walk(0.0, 0.9, "ali", 0.8), attendance)
     assert [(e.kind, e.name, e.t) for e in attendance.close()] == [("check_out", "ali", 0.9)]
 
 
-def test_an_unknown_face_is_logged_once_per_away_time():
-    attendance = Attendance(away_s=10.0)
-    frames = [(i * 0.3, [(None, 0.1)]) for i in range(50)]           # 15 s of a stranger
-    events = run(attendance, frames)
-    assert [(e.kind, e.name) for e in events] == [("unknown", "unknown")] * 2
-    assert events[0].t == 0.0 and events[1].t > 10.0
+def test_a_stranger_is_logged_once_per_track_after_two_seconds():
+    events = run(walk(0.0, 15.0, None, 0.1))
+    assert [(e.kind, e.t) for e in events] == [("unknown", 0.0)]
 
 
 def test_a_brief_unknown_face_is_not_logged():
-    frames = [(i * 0.3, [(None, 0.1)]) for i in range(5)]            # 1.2 s, under 2 s
-    assert run(Attendance(), frames) == []
+    assert run(walk(0.0, 1.2, None, 0.1)) == []
 
 
-def test_an_enrolled_person_walking_up_is_not_logged_as_unknown_first():
-    """Far away they do not match yet; closer they check in. One arrival, no visitor."""
-    frames = [(i * 0.3, [(None, 0.38)]) for i in range(6)]           # 0-1.5 s unmatched
-    frames += [(1.8 + i * 0.3, [("ali", 0.45)]) for i in range(3)]   # then matched
-    frames += [(2.7 + i * 0.3, [(None, 0.36)]) for i in range(4)]    # unmatched again, briefly
-    events = run(Attendance(), frames)
-    assert [(e.kind, e.name) for e in events] == [("check_in", "ali")]
+def test_two_strangers_are_two_entries_and_a_friend_beside_them_is_named():
+    frames = [(round(i * 0.3, 3), [(100, None, 0.1), (400, None, 0.05), (700, "ali", 0.7)])
+              for i in range(10)]
+    events = run(frames)
+    assert sorted((e.kind, e.name) for e in events) == [
+        ("check_in", "ali"), ("unknown", "unknown"), ("unknown", "unknown")]
+
+
+def test_a_face_moving_across_the_frame_keeps_its_track():
+    tracks = FaceTracks()
+    ids = []
+    for i in range(10):
+        face = face_at(100 + 40 * i)          # moves 2/3 of a face width per frame
+        tracks.assign(i * 0.3, [face])
+        ids.append(face.track.id)
+    assert len(set(ids)) == 1
+
+
+def test_a_named_track_is_rechecked_only_once_a_second():
+    tracks = FaceTracks(recheck_s=1.0)
+    checked = 0
+    for i in range(20):                       # 6 s at 0.3 s per frame
+        t = i * 0.3
+        face = face_at(100)
+        tracks.assign(t, [face])
+        if tracks.needs_check(face.track, t):
+            tracks.record(face.track, t, "ali", 0.8)
+            checked += 1
+    assert face.track.name == "ali" and checked <= 8      # 3 to settle, then about 1 per second
+
+
+def test_a_track_matching_two_people_equally_stays_unnamed():
+    frames = [(round(i * 0.3, 3), [(100, "ali" if i % 2 else "sara", 0.5)]) for i in range(8)]
+    assert all(e.kind != "check_in" for e in run(frames))
 
 
 class StubFinder:
