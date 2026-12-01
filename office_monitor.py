@@ -182,6 +182,9 @@ def run_source(source, name, args, store, out):
     if live:
         cap.set(cv2.CAP_PROP_FRAME_WIDTH, 1280)
         cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 720)
+    else:
+        # phone videos store "rotate 90" as a flag that this OpenCV build ignores by default
+        cap.set(cv2.CAP_PROP_ORIENTATION_AUTO, 1)
     fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
 
     tracker = PersonTracker(args.weights, args.conf, args.imgsz, args.device, TRACKERS[args.tracker])
@@ -189,6 +192,8 @@ def run_source(source, name, args, store, out):
                if args.objects != "off" else None)
     hands = HandFinder(args.hand_weights, device=args.device) if args.hands and objects else None
     size = (int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)), int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT)))
+    if not live and int(cap.get(cv2.CAP_PROP_ORIENTATION_META)) % 180 == 90:
+        size = size[::-1]       # the stream's size is before the rotation is applied
     # A person close to a webcam touches the frame border all the time, so the edge rule
     # only means something for a room camera, and auto leaves it off for live cameras.
     use_edges = args.enter_exit == "edge" or (args.enter_exit == "auto" and not live)
