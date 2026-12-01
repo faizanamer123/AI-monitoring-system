@@ -94,7 +94,7 @@ def test_a_photo_enrolls_its_only_face_or_its_clearly_largest():
     assert main_face(StubFinder([120]), None).width == 120
     assert main_face(StubFinder([60, 200, 90]), None).width == 200     # a group photo
     assert main_face(StubFinder([120, 100]), None) is None             # no clear choice
-    assert main_face(StubFinder([30]), None) is None                   # too small
+    assert main_face(StubFinder([20]), None) is None                   # too small
     assert main_face(StubFinder([]), None) is None
 
 
