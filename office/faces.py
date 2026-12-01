@@ -1,10 +1,11 @@
 """
 Who is at the door: face detection, face fingerprints, and a check-in / check-out log.
 
-    FaceFinder    SCRFD (InsightFace's det_500m): face boxes + 5 landmarks (eyes, nose, mouth)
-    FaceEmbedder  ArcFace (InsightFace's w600k_mbf): a 512-number fingerprint per aligned face
+    FaceFinder    SCRFD: face boxes + 5 landmarks (eyes, nose, mouth)
+    FaceEmbedder  ArcFace: a 512-number fingerprint per aligned face
     Gallery       enrolled people's fingerprints; a face matches the most similar person
-    Attendance    turns per-frame matches into check_in / check_out / unknown events
+    FaceTracks    follows each face from frame to frame and settles who it is
+    Attendance    turns settled tracks into check_in / check_out / unknown events
 
 The InsightFace models are plain ONNX files run with onnxruntime. The insightface pip
 package itself only ships as source on Windows and needs a C++ compiler, so the few
@@ -17,7 +18,6 @@ they come in. A high corner room camera sees faces too small and from above.
 import io
 import urllib.request
 import zipfile
-from collections import deque
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -76,6 +76,7 @@ class Face:
     embedding: np.ndarray = None
     name: str = None        # enrolled person, or None when unknown
     similarity: float = 0.0
+    track: "Track" = None   # set by FaceTracks.assign
 
     @property
     def width(self):
@@ -195,69 +196,128 @@ class Event:
 
 
 @dataclass
+class Track:
+    """One face followed from frame to frame, and who it has matched so far."""
+    id: int
+    box: tuple
+    start: float
+    last: float
+    checks: int = 0                 # times fingerprinted
+    checked: float = -np.inf        # when last fingerprinted
+    matches: dict = field(default_factory=dict)     # name -> [(t, similarity)]
+    best: float = -1.0              # best similarity to anyone, matched or not
+    name: str = None                # settled identity
+    unknown: bool = False           # settled as nobody enrolled
+    logged: bool = False            # unknown entry written
+
+    @property
+    def width(self):
+        return self.box[2] - self.box[0]
+
+
+class FaceTracks:
+    """Link each frame's faces to the faces of earlier frames, and settle who each one is.
+
+    A face joins the nearest live track whose last box is within `reach` face widths and of
+    similar size; otherwise it starts a track. A track ends after `max_gap_s` unseen.
+
+    Identity is decided per track, not per frame, so a head turning for a moment cannot
+    become a stranger: the track is named once a person has matched `confirm` times and at
+    least twice as often as anyone else. It is settled as unknown after `unknown_s` with
+    `confirm` fingerprints and at most one stray match. A named track is fingerprinted
+    again only every `recheck_s`, which saves most of the slow ArcFace work.
+    """
+
+    def __init__(self, confirm=3, unknown_s=2.0, max_gap_s=1.0, recheck_s=1.0, reach=1.5):
+        self.confirm, self.unknown_s, self.max_gap_s = confirm, unknown_s, max_gap_s
+        self.recheck_s, self.reach = recheck_s, reach
+        self.tracks, self.next_id = [], 1
+
+    def assign(self, t, faces):
+        """Set face.track for every face; returns the tracks seen in this frame."""
+        self.tracks = [tr for tr in self.tracks if t - tr.last <= self.max_gap_s]
+        pairs = []
+        for i, face in enumerate(faces):
+            fc = np.array(face.box, float).reshape(2, 2).mean(axis=0)
+            for j, tr in enumerate(self.tracks):
+                tc = np.array(tr.box, float).reshape(2, 2).mean(axis=0)
+                size = max(face.width, tr.width, 1)
+                ratio = face.width / max(tr.width, 1)
+                distance = np.linalg.norm(fc - tc) / size
+                if distance <= self.reach and 0.5 <= ratio <= 2.0:
+                    pairs.append((distance, i, j))
+        used_faces, used_tracks = set(), set()
+        for _, i, j in sorted(pairs):
+            if i in used_faces or j in used_tracks:
+                continue
+            used_faces.add(i)
+            used_tracks.add(j)
+            faces[i].track = self.tracks[j]
+        for i, face in enumerate(faces):
+            if i not in used_faces:
+                face.track = Track(self.next_id, face.box, t, t)
+                self.next_id += 1
+                self.tracks.append(face.track)
+        for face in faces:
+            face.track.box, face.track.last = face.box, t
+        return [face.track for face in faces]
+
+    def needs_check(self, track, t):
+        return track.name is None or t - track.checked >= self.recheck_s
+
+    def record(self, track, t, name, similarity):
+        """One fingerprint of this track: the closest enrolled name, or None below the limit."""
+        track.checks += 1
+        track.checked = t
+        track.best = max(track.best, similarity)
+        if name is not None:
+            track.matches.setdefault(name, []).append((t, similarity))
+        if track.name is None:
+            counts = sorted(((len(v), n) for n, v in track.matches.items()), reverse=True)
+            if counts and counts[0][0] >= self.confirm and (
+                    len(counts) == 1 or counts[0][0] >= 2 * counts[1][0]):
+                track.name, track.unknown = counts[0][1], False
+            elif (not track.unknown and t - track.start >= self.unknown_s
+                  and track.checks >= self.confirm and sum(c for c, _ in counts) <= 1):
+                track.unknown = True
+
+
+@dataclass
 class _Seen:
-    times: deque = field(default_factory=deque)
     present: bool = False
     last: float = 0.0
-    best: float = 0.0
 
 
 class Attendance:
-    """Per-frame matches -> events.
+    """Settled face tracks -> check_in / check_out / unknown events.
 
-    A person checks in once their face has matched in `confirm` frames within `window_s`
-    -- one stray match is not an arrival. With a single camera, check-out is inferred:
-    someone checked in and not seen for `away_s` checked out when last seen.
-
-    An unmatched face is logged as unknown only after `unknown_s` of unmatched faces (gaps
-    under `window_s`), and at most once per `away_s`. A check-in during that time cancels
-    it: an enrolled person walking up is often unmatched while still far away (a friend
-    scored 0.38 at 10 m and 0.43-0.49 closer in a door video).
+    A named track checks its person in (timed at their first match in that track) and keeps
+    them present for every frame it is followed, matched or not. With a single camera,
+    check-out is inferred: someone not seen for `away_s` checked out when last seen. Each
+    track settled as unknown is logged once, timed at when that face appeared.
     """
 
-    def __init__(self, confirm=3, window_s=1.5, away_s=60.0, unknown_s=2.0):
-        self.confirm, self.window_s, self.away_s = confirm, window_s, away_s
-        self.unknown_s = unknown_s
+    def __init__(self, away_s=60.0):
+        self.away_s = away_s
         self.seen = {}
-        self.unknown_since = None
-        self.unknown_last = -np.inf
-        self.last_unknown = -np.inf
 
-    def _count(self, seen, t):
-        seen.times.append(t)
-        while seen.times and t - seen.times[0] > self.window_s:
-            seen.times.popleft()
-        return len(seen.times) >= self.confirm
-
-    def update(self, t, matches):
-        """matches: (name or None, similarity) per face in this frame. Returns new events."""
+    def update(self, t, tracks):
         events = []
-        unknown = [sim for name, sim in matches if name is None]
-        for name, sim in matches:
-            if name is None:
-                continue
-            seen = self.seen.setdefault(name, _Seen())
-            seen.best = max(seen.best, sim)
-            if seen.present:
+        for track in tracks:
+            if track.name is not None:
+                seen = self.seen.setdefault(track.name, _Seen())
+                if not seen.present:
+                    first, _ = track.matches[track.name][0]
+                    best = max(s for _, s in track.matches[track.name])
+                    seen.present = True
+                    events.append(Event(first, track.name, "check_in", best))
                 seen.last = t
-            elif self._count(seen, t):
-                seen.present, seen.last = True, t
-                events.append(Event(seen.times[0], name, "check_in", seen.best))
-        if events:                                   # the unmatched face was probably them
-            self.unknown_since = None
-        elif unknown:
-            if self.unknown_since is None or t - self.unknown_last > self.window_s:
-                self.unknown_since = t
-            self.unknown_last = t
-            if t - self.unknown_since >= self.unknown_s and t - self.last_unknown > self.away_s:
-                # first entry for this stretch: when the face appeared; later ones: now
-                when = self.unknown_since if self.last_unknown < self.unknown_since else t
-                self.last_unknown = t
-                events.append(Event(when, "unknown", "unknown", max(unknown)))
+            elif track.unknown and not track.logged:
+                track.logged = True
+                events.append(Event(track.start, "unknown", "unknown", track.best))
         for name, seen in self.seen.items():
             if seen.present and t - seen.last > self.away_s:
-                seen.present, seen.best = False, 0.0
-                seen.times.clear()
+                seen.present = False
                 events.append(Event(seen.last, name, "check_out"))
         return events
 

@@ -36,7 +36,7 @@ import cv2
 import numpy as np
 
 from office.faces import (DEFAULT_PACK, MATCH, MIN_FACE, PACKS, Attendance, FaceEmbedder,
-                          FaceFinder, Gallery)
+                          FaceFinder, FaceTracks, Gallery)
 
 FACES = Path("../faces")
 OUT = Path("../results/checkins")
@@ -203,7 +203,7 @@ def run(args):
                 if args.photos.is_dir() and any(args.photos.iterdir()) else "")
         print(f"nobody enrolled{hint}: every face will be unknown")
     finder, embedder = FaceFinder(args.model), FaceEmbedder(args.model)
-    attendance = Attendance(away_s=args.away_s)
+    tracks, attendance = FaceTracks(), Attendance(away_s=args.away_s)
     source = str(args.video) if args.video else f"camera{args.camera}"
     cap = cv2.VideoCapture(str(args.video) if args.video else args.camera)
     if not cap.isOpened():
@@ -233,14 +233,14 @@ def run(args):
                     break
                 frames += 1
                 t = time.perf_counter() - clock if live else (frames - 1) / fps
-                faces = embedder.embed(frame, finder.find(frame))
-                matches = []
-                for face in faces:
-                    if face.embedding is None:
-                        continue
+                faces = finder.find(frame)
+                seen = tracks.assign(t, faces)
+                # fingerprint only faces whose identity is open or due a recheck
+                due = [f for f in faces if f.width >= MIN_FACE and tracks.needs_check(f.track, t)]
+                for face in embedder.embed(frame, due):
                     face.name, face.similarity = gallery.match(face.embedding, args.threshold)
-                    matches.append((face.name, face.similarity))
-                for event in attendance.update(t, matches):
+                    tracks.record(face.track, t, face.name, face.similarity)
+                for event in attendance.update(t, seen):
                     write(writer, file, started, event, source)
                     recent.append(f"{event.t:5.1f}s  {event.kind}  {event.name}")
                     if event.kind == "unknown":
@@ -248,10 +248,12 @@ def run(args):
                         cv2.imwrite(str(unknown_dir / f"{stamp}.jpg"), frame)
                 if args.show or args.save_video:
                     for face in faces:
-                        known = face.name is not None
-                        colour = (0, 200, 0) if known else (0, 0, 255)
-                        label = (f"{face.name} {face.similarity:.2f}" if known else
-                                 "too small" if face.embedding is None else f"unknown {face.similarity:.2f}")
+                        track = face.track
+                        colour = ((0, 200, 0) if track.name else (0, 0, 255) if track.unknown
+                                  else (0, 200, 255))
+                        who = (track.name or ("unknown" if track.unknown else
+                                              "too small" if face.width < MIN_FACE else "?"))
+                        label = f"#{track.id} {who}" + (f" {track.best:.2f}" if track.checks else "")
                         cv2.rectangle(frame, face.box[:2], face.box[2:], colour, 2)
                         cv2.putText(frame, label, (face.box[0], face.box[1] - 8),
                                     cv2.FONT_HERSHEY_SIMPLEX, 0.7, colour, 2)
