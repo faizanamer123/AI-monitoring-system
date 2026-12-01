@@ -38,7 +38,10 @@ ARCFACE_POINTS = np.array([[38.2946, 51.6963], [73.5318, 51.5014], [56.0252, 71.
                            [41.5493, 92.3655], [70.7299, 92.2041]], np.float32)
 
 MATCH = 0.40        # cosine similarity needed to call a face an enrolled person
-MIN_FACE = 40       # px: a narrower face gives an unreliable fingerprint and is skipped
+# px: a narrower face gives an unreliable fingerprint and is skipped. 40 was a guess; on a
+# full-quality door video with buffalo_l, a friend's 24-32 px face scored up to 0.52
+# against his photos while 141 other faces scored at most 0.17 against anyone enrolled.
+MIN_FACE = 24
 
 
 def ensure_models(pack=DEFAULT_PACK, root=MODEL_DIR):
