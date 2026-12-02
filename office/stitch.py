@@ -34,7 +34,7 @@ class IdStitcher:
     def update(self, people, t):
         """The same people, with broken tracks mapped back to their original ids."""
         active = {self.alias[p.track_id] for p in people if p.track_id in self.alias}
-        out = []
+        out, taken = [], set()
         # sorted, so two new ids competing for one lost id resolve the same way each run
         for person in sorted(people, key=lambda p: p.track_id):
             if person.track_id not in self.alias:
@@ -42,6 +42,9 @@ class IdStitcher:
                 self.alias[person.track_id] = person.track_id if found is None else found
                 active.add(self.alias[person.track_id])
             stable = self.alias[person.track_id]
+            if stable in taken:     # the id's earlier owner is back: this one was someone else
+                stable = self.alias[person.track_id] = person.track_id
+            taken.add(stable)
             self.last[stable] = (t, person.box)
             out.append(replace(person, track_id=stable))
         return out
