@@ -7,8 +7,9 @@ For every labelled person, at every processed frame where they have a box, find 
 system's person with the best overlap (IoU >= 0.5), after duplicate removal and track
 stitching exactly as the live rules do. Reported:
 
-    coverage        share of the person's labelled time with a matching system id
-    ids per person  how many different ids they were given (1 is perfect)
+    coverage        share of all labelled person time with a matching system id, including
+                    people who were never matched at all
+    ids per person  how many different ids a matched person was given (1 is perfect)
     switches/min    how often the matched id changed, per minute of coverage
 
 Every timeline, and the skeleton model's 3 s of history, depends on a person keeping
@@ -94,13 +95,13 @@ def main():
         found = clip_tracking(path, args.labels)
         if found:
             by_camera[found[0]] += found[1]
-    print(f"{'camera':<8} {'people':>6} {'coverage':>9} {'ids/person':>11} {'switches/min':>13}")
+    print(f"{'camera':<8} {'people':>6} {'matched':>8} {'coverage':>9} {'ids/person':>11} {'switches/min':>13}")
     for camera, rows in sorted(by_camera.items()) + [("ALL", sum(by_camera.values(), []))]:
-        rows = [r for r in rows if r[1] > 0] or rows
+        found = [r for r in rows if r[1] > 0]
         labelled, matched = sum(r[0] for r in rows), sum(r[1] for r in rows)
         minutes = sum(r[4] for r in rows)
-        print(f"{camera:<8} {len(rows):>6} {matched / max(labelled, 1):>9.1%} "
-              f"{np.mean([r[2] for r in rows]):>11.2f} "
+        print(f"{camera:<8} {len(rows):>6} {len(found):>8} {matched / max(labelled, 1):>9.1%} "
+              f"{np.mean([r[2] for r in found] or [0]):>11.2f} "
               f"{sum(r[3] for r in rows) / max(minutes, 1e-9):>13.2f}")
 
 
