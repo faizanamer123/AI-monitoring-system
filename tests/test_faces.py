@@ -52,11 +52,11 @@ def test_a_person_checks_in_only_once_while_present():
 
 def test_a_named_face_stays_present_while_turned_away():
     """Once the track is named, unmatched frames (a turned head) do not end the visit."""
-    frames = walk(0.0, 0.6, "ali", 0.8) + walk(0.9, 6.0, None, 0.2)
+    frames = walk(0.0, 0.6, "ali", 0.8) + walk(0.9, 2.7, None, 0.2)
     attendance = Attendance(away_s=2.0)
     events = run(frames, attendance)
     assert [e.kind for e in events] == ["check_in"]
-    assert attendance.seen["ali"].last == pytest.approx(6.0)
+    assert attendance.seen["ali"].last == pytest.approx(2.7)
 
 
 def test_a_turned_head_never_becomes_an_unknown_visitor():
@@ -132,6 +132,33 @@ def test_a_named_track_is_rechecked_only_once_a_second():
 def test_a_track_matching_two_people_equally_stays_unnamed():
     frames = [(round(i * 0.3, 3), [(100, "ali" if i % 2 else "sara", 0.5)]) for i in range(8)]
     assert all(e.kind != "check_in" for e in run(frames))
+
+
+def test_a_track_that_jumps_to_a_stranger_loses_the_name():
+    tracks = FaceTracks()
+    run(walk(0.0, 0.6, "ali", 0.5) + walk(0.9, 9.0, None, 0.08), tracks=tracks)
+    assert tracks.tracks[0].name is None and tracks.tracks[0].unknown
+
+
+def test_a_turned_head_keeps_the_name():
+    """Low scores for a couple of seconds, then a match again."""
+    tracks = FaceTracks()
+    run(walk(0.0, 0.6, "ali", 0.6) + walk(0.9, 2.7, None, 0.15) + walk(3.0, 6.0, "ali", 0.5), tracks=tracks)
+    assert tracks.tracks[0].name == "ali"
+
+
+def test_two_faces_in_view_never_share_a_name():
+    """The first track jumped to a stranger; the real person is then found by another."""
+    tracks, attendance, shared = FaceTracks(), Attendance(), 0
+    for i in range(40):
+        t = round(i * 0.3, 3)
+        first = ("ali", 0.45) if i < 3 else (None, 0.1)
+        seen = [(100, *first)] + ([(600, "ali", 0.5)] if i >= 5 else [])
+        run([(t, seen)], attendance, tracks)
+        names = [tr.name for tr in tracks.tracks if tr.name]
+        shared += len(names) > len(set(names))
+    assert shared == 0
+    assert [tr.name for tr in sorted(tracks.tracks, key=lambda tr: tr.box)] == [None, "ali"]
 
 
 class StubFinder:
