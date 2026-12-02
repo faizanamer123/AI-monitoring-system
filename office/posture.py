@@ -31,7 +31,10 @@ why it applies only when the keypoints said nothing.
 
 Walking is not a pose but a speed: the hips moving more than WALK_SPEED torso lengths
 per second, measured as displacement across the window rather than summed frame steps,
-so keypoint jitter on a seated person does not add up to a walk.
+so keypoint jitter on a seated person does not add up to a walk. Someone walking towards
+or away from the camera hardly moves in the image but changes size, so a standing person
+whose torso and box both grow (or both shrink) by APPROACH per second is walking too.
+Both, because sitting down changes the box alone and leaning changes the torso alone.
 """
 
 from collections import deque
@@ -48,6 +51,10 @@ KNEE_DROP_STANDING = 0.6  # knee this many torso lengths below the hip -> standi
 KNEE_DROP_SITTING = 0.4   # ... less than this -> sitting
 BOX_STANDING = 2.8        # box height in torso lengths, when the knees are hidden
 WALK_SPEED = 1.0          # torso lengths per second
+# Size change per second that counts as walking towards or away. On a door video people
+# approaching changed by 0.11-0.20 in the seconds the speed rule missed; in no second did
+# a clearly standing person's torso and box both pass 0.10.
+APPROACH = 0.10
 STILL_SPEED = 0.3         # below this the person is not going anywhere
 STILL_SECONDS = 5.0       # this long still, with no posture evidence -> sitting
 
@@ -96,7 +103,7 @@ class PostureTracker:
         self.walk_speed = walk_speed
         self.still_speed = still_speed
         self.still_seconds = still_seconds
-        self.history = {}       # track_id -> deque of (t, static label, hip xy, torso)
+        self.history = {}       # track_id -> deque of (t, label, hip xy, torso, box height)
         self.still_since = {}   # track_id -> when they stopped moving
         self.inferred = {}      # track_id -> onset, while SITTING comes from stillness
 
@@ -109,7 +116,8 @@ class PostureTracker:
             x1, y1, x2, y2 = person.box
             anchor = np.array([(x1 + x2) / 2, (y1 + y2) / 2])
         history = self.history.setdefault(person.track_id, deque())
-        history.append((t, classify_frame(person), anchor, torso_length(kp)))
+        history.append((t, classify_frame(person), anchor, torso_length(kp),
+                        person.box[3] - person.box[1]))
         while history and t - history[0][0] > self.window_s:
             history.popleft()
 
@@ -122,12 +130,13 @@ class PostureTracker:
         self.inferred.pop(person.track_id, None)
         if speed > self.walk_speed:
             return WALKING
-        votes = [label for _, label, _, _ in history if label != UNKNOWN]
+        votes = [label for _, label, *_ in history if label != UNKNOWN]
         if votes:
             # Ties go to the most recent label. Not max(set(votes), ...): set order of
             # strings changes with Python's per-process hash seed, so a tied vote came
             # out differently from one run to the next on identical input.
-            return max(reversed(votes), key=votes.count)
+            winner = max(reversed(votes), key=votes.count)
+            return WALKING if winner == STANDING and self._approach(history) >= APPROACH else winner
         still_since = self.still_since.get(person.track_id, t)
         if infer_sitting and t - still_since >= self.still_seconds:
             self.inferred[person.track_id] = still_since
@@ -146,11 +155,20 @@ class PostureTracker:
         """Torso lengths per second, end to end across the window."""
         if len(history) < 2:
             return 0.0
-        (t0, _, p0, _), (t1, _, p1, _) = history[0], history[-1]
-        torsos = [torso for *_, torso in history if torso]
+        (t0, _, p0, *_), (t1, _, p1, *_) = history[0], history[-1]
+        torsos = [torso for _, _, _, torso, _ in history if torso]
         if t1 - t0 < 0.3 or not torsos:
             return 0.0      # too short a span to tell motion from jitter
         return float(np.linalg.norm(p1 - p0)) / float(np.median(torsos)) / (t1 - t0)
+
+    def _approach(self, history):
+        """Relative size change per second shared by the torso and the box; 0 if they differ."""
+        sized = [(t, torso, height) for t, _, _, torso, height in history if torso and height > 0]
+        if len(sized) < 5 or sized[-1][0] - sized[0][0] < 0.5:
+            return 0.0
+        t, torso, height = np.array(sized).T
+        a, b = (np.polyfit(t - t[0], np.log(v), 1)[0] for v in (torso, height))
+        return float(min(abs(a), abs(b))) if a * b > 0 else 0.0
 
     def forget(self, track_id):
         self.history.pop(track_id, None)

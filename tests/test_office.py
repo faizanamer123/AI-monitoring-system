@@ -97,6 +97,31 @@ def test_moving_hips_are_walking():
     assert label == WALKING
 
 
+def test_walking_towards_the_camera_is_walking():
+    """The hips stay put in the image; the whole person grows 20% per second."""
+    tracker = PostureTracker()
+    for i in range(20):
+        label = tracker.update(skeleton(knee_drop=0.9, torso=50 * 1.2 ** (i * 0.1),
+                                        y=100 - 50 * 1.2 ** (i * 0.1)), i * 0.1)
+    assert label == WALKING
+
+
+@pytest.mark.parametrize("knee_drop, torso, height", [
+    (0.9, 0.0, 0.3),     # only the box grows
+    (0.9, 0.2, 0.0),     # only the torso grows: leaning towards the camera
+    (0.1, 0.2, 0.2),     # seated and leaning in
+])
+def test_other_size_changes_are_not_walking(knee_drop, torso, height):
+    tracker = PostureTracker()
+    for i in range(20):
+        t = i * 0.1
+        size = 50 * np.exp(torso * t)
+        person = skeleton(knee_drop=knee_drop, torso=size, y=100 - size,
+                          box_height=160 * np.exp(height * t) / size)
+        label = tracker.update(person, t)
+    assert label != WALKING
+
+
 def test_jitter_on_a_seated_person_is_not_walking():
     tracker = PostureTracker()
     rng = np.random.default_rng(0)
@@ -449,6 +474,18 @@ def test_new_id_far_away_or_much_later_is_someone_else():
     stitcher = IdStitcher(gap_s=5.0)
     stitcher.update([box_person(1, (100, 100, 140, 200), 0.9)], 0.0)
     assert stitcher.update([box_person(7, (100, 100, 140, 200), 0.9)], 9.0)[0].track_id == 7
+
+
+def test_when_the_lost_person_returns_the_newcomer_gets_their_own_id():
+    """7 takes over the lost id 1, then 1 comes back: two people must not share an id."""
+    stitcher = IdStitcher(gap_s=5.0)
+    stitcher.update([box_person(1, (100, 100, 140, 200), 0.9)], 0.0)
+    newcomer = box_person(7, (104, 102, 144, 202), 0.9)
+    assert [p.track_id for p in stitcher.update([newcomer], 1.0)] == [1]
+    both = [newcomer, box_person(1, (200, 100, 240, 200), 0.9)]
+    ids = {p.box: p.track_id for p in stitcher.update(both, 2.0)}
+    assert ids == {(200, 100, 240, 200): 1, (104, 102, 144, 202): 7}
+    assert [p.track_id for p in stitcher.update([newcomer], 3.0)] == [7]    # and keeps it
 
 
 def test_a_person_still_in_view_cannot_be_rejoined():
