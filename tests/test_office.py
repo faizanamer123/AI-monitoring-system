@@ -17,12 +17,13 @@ from office.activity import ON_CALL, USING_PHONE, WORKING, ActivityTracker, clas
 from office.cache import TrackWriter, read_tracks
 from office.events import EventLog, PostureChanges, summarise
 from office.objects import Thing
-from office.perception import (L_HIP, L_KNEE, L_SHOULDER, L_WRIST, NOSE, R_HIP, R_KNEE,
+from office.perception import (L_EAR, L_HIP, L_KNEE, L_SHOULDER, L_WRIST, NOSE, R_EAR, R_HIP, R_KNEE,
                                R_SHOULDER, R_WRIST, Person, drop_nested)
 from office.posture import (SITTING, STANDING, UNKNOWN, WALKING, PostureTracker,
                             classify_frame)
 from office.skeleton import CLASSES, FRAMES, SkeletonEvents, SkeletonTCN, window_features
 from office.stitch import IdStitcher, touches_edge
+from office.talking import ConversationLog, ConversationTracker, groups, pair_features
 from office.zones import at_door, doors_for
 from evaluate_meva import match_segments, read_labels
 from evaluate_office import intervals, merge
@@ -779,3 +780,65 @@ def test_two_people_side_by_side_are_both_kept():
     left = box_person(1, (100, 100, 200, 400), 0.8)
     right = box_person(2, (180, 100, 280, 400), 0.7)   # 20 px overlap
     assert sorted(p.track_id for p in drop_nested([left, right])) == [1, 2]
+
+
+# --- conversation ----------------------------------------------------------------------
+
+def talker(track_id, x, look=0, torso=50.0):
+    """Head turned by `look`: -1 left, +1 right, 0 towards the camera."""
+    person = skeleton(x=x, torso=torso, knee_drop=0.9)
+    person.track_id = track_id
+    person.keypoints[NOSE] = [x + 5 * look, 60, 0.9]
+    person.keypoints[[L_EAR, R_EAR]] = [[x + 5, 60, 0.9], [x - 5, 60, 0.9]]
+    return person
+
+
+def conversation(people, seconds=5.0, labels=None):
+    tracker = ConversationTracker()
+    for i in range(int(seconds * 10) + 1):
+        out = tracker.update(i * 0.1, people, labels or {p.track_id: STANDING for p in people})
+    return out
+
+
+def test_two_people_close_and_facing_each_other_are_in_conversation():
+    assert list(conversation([talker(1, 100, look=1), talker(2, 180, look=-1)])) == [(1, 2)]
+
+
+@pytest.mark.parametrize("people, labels", [
+    ([talker(1, 100), talker(2, 300)], None),                           # far apart
+    ([talker(1, 100), talker(2, 180, torso=30.0)], None),               # one much further back
+    ([talker(1, 100, look=-1), talker(2, 180, look=-1)], None),         # 1 looks away from 2
+    ([talker(1, 100), talker(2, 180)], {1: WALKING, 2: STANDING}),      # passing by
+])
+def test_being_near_is_not_enough_for_a_conversation(people, labels):
+    assert conversation(people, labels=labels) == {}
+
+
+def test_a_moment_together_is_not_a_conversation():
+    assert conversation([talker(1, 100), talker(2, 180)], seconds=2.0) == {}
+
+
+def test_a_conversation_survives_a_glance_away_and_ends_when_they_part():
+    tracker, log, events = ConversationTracker(), ConversationLog("cam"), []
+    for i in range(200):
+        t = i * 0.1
+        away = 60 <= i < 70                             # one second looking elsewhere
+        people = [talker(1, 100, look=-1 if away else 1),
+                  talker(2, 180 if i < 100 else 600, look=-1)]
+        events += log.update(t, tracker.update(t, people, {1: STANDING, 2: STANDING}))
+    assert [(e.person, e.kind, e.label) for e in events] == [
+        (1, "conversation", "with P2"), (2, "conversation", "with P1")]
+    assert events[0].start == 0.0 and 10.0 <= events[0].end <= 12.5
+
+
+def test_three_people_linked_by_pairs_are_one_group():
+    assert groups([(1, 2), (5, 6), (2, 3)]) == [(1, 2, 3), (5, 6)]
+
+
+def test_the_monitor_logs_a_conversation_for_both_people():
+    rules = Rules("cam", NoStore())
+    for i in range(60):
+        rules.step(i * 0.1, [talker(1, 100, look=1), talker(2, 180, look=-1)])
+    assert rules.partners() == {1: {2}, 2: {1}}
+    rows = [(e.person, e.label) for e in rules.finish() if e.kind == "conversation"]
+    assert rows == [(1, "with P2"), (2, "with P1")]
