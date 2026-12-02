@@ -16,7 +16,7 @@ from itertools import combinations
 import numpy as np
 
 from .events import Event
-from .perception import L_EAR, NOSE, R_EAR
+from .perception import L_EAR, L_SHOULDER, NOSE, R_EAR, R_SHOULDER
 from .posture import MIN_CONF, WALKING, torso_length
 
 # Chosen on 123 MEVA clips (135 settings), for precision over recall: 0.83 of the labelled
@@ -26,6 +26,13 @@ from .posture import MIN_CONF, WALKING, torso_length
 NEAR = 2.5          # torso lengths between the two
 SIMILAR = 0.8       # smaller person's torso / larger person's torso, at least
 LOOK_AWAY = 0.7     # a head turned this far from the other person rules the pair out
+# Which way the body faces: left shoulder minus right, in torso lengths (+ towards the
+# camera, - back to it). Two people in line with the camera, the nearer with their back to
+# it and the further facing it, face each other however different their sizes; two who
+# both simply face the camera at a distance do not. On the 123 training clips the two
+# rules together moved precision 0.633 -> 0.636 and recall 0.226 -> 0.240.
+IN_LINE_NEAR, IN_LINE_SIMILAR, IN_LINE_TURN = 1.5, 0.5, 0.3
+APART, FRONTAL = 2.0, 0.4
 BUSY_FACING = 0.3   # two people of whom one is at a computer must also turn this far to each other
 WINDOW_S = 3.0      # judged over this long ...
 START, STAY = 0.7, 0.4      # ... starts at this share of it, ends below this one
@@ -51,9 +58,19 @@ def _size(person):
     return torso if torso else (person.box[3] - person.box[1]) / 3
 
 
+def body_turn(person):
+    """Left shoulder minus right in torso lengths: + facing the camera, - back to it, 0 side
+    on; None when a shoulder is hidden."""
+    kp = person.keypoints
+    if min(kp[L_SHOULDER, 2], kp[R_SHOULDER, 2]) < MIN_CONF:
+        return None
+    return float(kp[L_SHOULDER, 0] - kp[R_SHOULDER, 0]) / max(_size(person), 1.0)
+
+
 def pair_features(a, b):
     """(distance in torso lengths, size ratio, how far the least interested head is turned
-    towards the other: -1 away, +1 towards, 0 when it cannot be told)."""
+    towards the other: -1 away, +1 towards, 0 when it cannot be told, body_turn of the larger
+    person, body_turn of the smaller)."""
     sa, sb = _size(a), _size(b)
     # top of the box: the head end, which a desk rarely hides
     ca = np.array([(a.box[0] + a.box[2]) / 2, a.box[1]])
@@ -62,7 +79,9 @@ def pair_features(a, b):
     side = np.sign(cb[0] - ca[0])
     la, lb = look(a), look(b)
     towards = min(side * la if la is not None else 0.0, -side * lb if lb is not None else 0.0)
-    return distance, min(sa, sb) / max(sa, sb, 1.0), float(towards)
+    larger, smaller = (a, b) if sa >= sb else (b, a)
+    return (distance, min(sa, sb) / max(sa, sb, 1.0), float(towards),
+            body_turn(larger), body_turn(smaller))
 
 
 class ConversationTracker:
@@ -74,9 +93,16 @@ class ConversationTracker:
         self.talking = {}       # (id, id) -> when it began
 
     def engaged(self, features, busy=False):
-        distance, ratio, towards = features
-        facing = towards >= BUSY_FACING if busy else towards > -self.look_away
-        return distance <= self.near and ratio >= self.similar and facing
+        distance, ratio, towards, near_turn, far_turn = features
+        if distance > self.near or not (towards >= BUSY_FACING if busy else towards > -self.look_away):
+            return False
+        if near_turn is not None and far_turn is not None:
+            if (distance <= IN_LINE_NEAR and ratio >= IN_LINE_SIMILAR
+                    and near_turn <= -IN_LINE_TURN and far_turn >= IN_LINE_TURN):
+                return True
+            if distance > APART and min(near_turn, far_turn) >= FRONTAL:
+                return False
+        return ratio >= self.similar
 
     def update(self, t, people, labels, busy=()):
         """{(id, id): since} for the pairs in conversation now. busy: ids at a computer."""
