@@ -41,7 +41,8 @@ from collections import deque
 
 import numpy as np
 
-from .perception import L_HIP, L_KNEE, L_SHOULDER, R_HIP, R_KNEE, R_SHOULDER
+from .perception import (L_ANKLE, L_HIP, L_KNEE, L_SHOULDER, R_ANKLE, R_HIP, R_KNEE,
+                         R_SHOULDER)
 
 SITTING, STANDING, WALKING, UNKNOWN = "sitting", "standing", "walking", "unknown"
 POSTURES = (SITTING, STANDING, WALKING)
@@ -49,6 +50,10 @@ POSTURES = (SITTING, STANDING, WALKING)
 MIN_CONF = 0.4            # keypoint confidence below this is treated as not seen
 KNEE_DROP_STANDING = 0.6  # knee this many torso lengths below the hip -> standing
 KNEE_DROP_SITTING = 0.4   # ... less than this -> sitting
+# Seated facing the camera, the knees are well below the hips but the thighs point at the
+# lens and look short: thigh / shin was 0.57-0.74 for two such people, and about 0.86-1.1
+# for people standing in nine videos.
+SHORT_THIGH = 0.8
 BOX_STANDING = 2.8        # box height in torso lengths, when the knees are hidden
 WALK_SPEED = 1.0          # torso lengths per second
 # Size change per second that counts as walking towards or away. On a door video people
@@ -73,6 +78,18 @@ def torso_length(kp):
     return length if length > 1.0 else None
 
 
+def thigh_to_shin(kp):
+    """Height of the thigh over height of the shin, averaged over the legs seen whole; None
+    when no leg is, or the shin itself is foreshortened."""
+    ratios = []
+    for hip, knee, ankle in ((L_HIP, L_KNEE, L_ANKLE), (R_HIP, R_KNEE, R_ANKLE)):
+        if min(kp[hip, 2], kp[knee, 2], kp[ankle, 2]) >= MIN_CONF:
+            thigh, shin = kp[knee, 1] - kp[hip, 1], kp[ankle, 1] - kp[knee, 1]
+            if shin > 0.3 * torso_length(kp):
+                ratios.append(thigh / shin)
+    return float(np.mean(ratios)) if ratios else None
+
+
 def classify_frame(person):
     """One frame, no history: sitting, standing or unknown."""
     kp = person.keypoints
@@ -83,6 +100,9 @@ def classify_frame(person):
     hips, knees = midpoint(kp, L_HIP, R_HIP), midpoint(kp, L_KNEE, R_KNEE)
     if knees is not None:
         drop = (knees[1] - hips[1]) / torso
+        ratio = thigh_to_shin(kp)
+        if drop > KNEE_DROP_SITTING and ratio is not None and ratio < SHORT_THIGH:
+            return SITTING
         if drop >= KNEE_DROP_STANDING:
             return STANDING
         if drop <= KNEE_DROP_SITTING:

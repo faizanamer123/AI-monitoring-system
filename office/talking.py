@@ -26,6 +26,7 @@ from .posture import MIN_CONF, WALKING, torso_length
 NEAR = 2.5          # torso lengths between the two
 SIMILAR = 0.8       # smaller person's torso / larger person's torso, at least
 LOOK_AWAY = 0.7     # a head turned this far from the other person rules the pair out
+BUSY_FACING = 0.3   # two people of whom one is at a computer must also turn this far to each other
 WINDOW_S = 3.0      # judged over this long ...
 START, STAY = 0.7, 0.4      # ... starts at this share of it, ends below this one
 
@@ -72,17 +73,27 @@ class ConversationTracker:
         self.history = {}       # (id, id) -> deque of (t, engaged)
         self.talking = {}       # (id, id) -> when it began
 
-    def engaged(self, features):
+    def engaged(self, features, busy=False):
         distance, ratio, towards = features
-        return distance <= self.near and ratio >= self.similar and towards > -self.look_away
+        facing = towards >= BUSY_FACING if busy else towards > -self.look_away
+        return distance <= self.near and ratio >= self.similar and facing
 
-    def update(self, t, people, labels):
-        """{(id, id): since} for the pairs in conversation now."""
+    def update(self, t, people, labels, busy=()):
+        """{(id, id): since} for the pairs in conversation now. busy: ids at a computer."""
         people = sorted(people, key=lambda p: p.track_id)
         engaged = {(a.track_id, b.track_id):
                    WALKING not in (labels.get(a.track_id), labels.get(b.track_id))
-                   and self.engaged(pair_features(a, b)) for a, b in combinations(people, 2)}
+                   and self.engaged(pair_features(a, b), a.track_id in busy or b.track_id in busy)
+                   for a, b in combinations(people, 2)}
         return self.vote(t, engaged)
+
+    def occupied(self):
+        """Ids in conversation, or so engaged that one is about to be confirmed."""
+        ids = {i for pair in self.talking for i in pair}
+        for pair, seen in self.history.items():
+            if sum(yes for _, yes in seen) >= self.start * len(seen):
+                ids.update(pair)
+        return ids
 
     def vote(self, t, engaged):
         """engaged: {(id, id): bool} for pairs both in view. A pair out of view just ages."""

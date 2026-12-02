@@ -17,7 +17,7 @@ from office.activity import ON_CALL, USING_PHONE, WORKING, ActivityTracker, clas
 from office.cache import TrackWriter, read_tracks
 from office.events import EventLog, PostureChanges, summarise
 from office.objects import Thing
-from office.perception import (L_EAR, L_HIP, L_KNEE, L_SHOULDER, L_WRIST, NOSE, R_EAR, R_HIP, R_KNEE,
+from office.perception import (L_ANKLE, L_EAR, L_HIP, L_KNEE, L_SHOULDER, L_WRIST, NOSE, R_ANKLE, R_EAR, R_HIP, R_KNEE,
                                R_SHOULDER, R_WRIST, Person, drop_nested)
 from office.posture import (SITTING, STANDING, UNKNOWN, WALKING, PostureTracker,
                             classify_frame)
@@ -49,6 +49,18 @@ def skeleton(x=100.0, y=100.0, torso=50.0, knee_drop=None, box_height=None, scal
 
 def test_knee_well_below_hip_is_standing():
     assert classify_frame(skeleton(knee_drop=0.9)) == STANDING
+
+
+def with_ankles(person, shin):
+    for knee, ankle in ((L_KNEE, L_ANKLE), (R_KNEE, R_ANKLE)):
+        person.keypoints[ankle] = person.keypoints[knee] + [0, shin * 50, 0]
+    return person
+
+
+def test_seated_facing_the_camera_is_sitting():
+    """Knees 0.7 torsos below the hips, like someone standing, but the shins are longer."""
+    assert classify_frame(with_ankles(skeleton(knee_drop=0.7), shin=1.05)) == SITTING
+    assert classify_frame(with_ankles(skeleton(knee_drop=0.7), shin=0.7)) == STANDING
 
 
 def test_knee_level_with_hip_is_sitting():
@@ -379,12 +391,32 @@ def test_with_the_hand_detector_off_wrists_alone_decide():
 
 def test_seated_at_a_laptop_is_working():
     laptop = Thing("laptop", (90, 150, 150, 190), 0.9)
-    assert classify_activity(skeleton(knee_drop=0.1), SITTING, [laptop]) == WORKING
+    person = with_head_and_wrists(skeleton(knee_drop=0.1), wrists=[(110, 160)])
+    assert classify_activity(person, SITTING, [laptop]) == WORKING
+
+
+@pytest.mark.parametrize("box, wrists", [
+    ((90, 150, 115, 170), [(100, 160)]),        # too small: a chair desk read as a laptop
+    ((90, 150, 150, 190), [(100, 100)]),        # a real size, but not at the hands
+    ((90, 150, 150, 190), []),                  # no hands in view to be using it
+])
+def test_a_computer_must_be_real_sized_and_at_the_hands(box, wrists):
+    person = with_head_and_wrists(skeleton(knee_drop=0.1), wrists=wrists)
+    assert classify_activity(person, SITTING, [Thing("laptop", box, 0.9)]) != WORKING
 
 
 def test_standing_by_a_laptop_is_not_working():
     laptop = Thing("laptop", (90, 150, 150, 190), 0.9)
     assert classify_activity(skeleton(knee_drop=0.9), STANDING, [laptop]) == UNKNOWN
+
+
+def test_someone_in_conversation_needs_a_surer_phone():
+    """Gesturing hands are detected as a phone at 0.26-0.29."""
+    person = with_head_and_wrists(skeleton(), head=(100, 70), wrists=[(100, 160)])
+    weak, sure = (Thing("cell phone", (92, 155, 112, 175), score) for score in (0.27, 0.5))
+    assert classify_activity(person, SITTING, [weak]) == USING_PHONE
+    assert classify_activity(person, SITTING, [weak], talking=True) == UNKNOWN
+    assert classify_activity(person, SITTING, [sure], talking=True) == USING_PHONE
 
 
 def test_phone_outranks_the_computer():
@@ -842,3 +874,22 @@ def test_the_monitor_logs_a_conversation_for_both_people():
     assert rules.partners() == {1: {2}, 2: {1}}
     rows = [(e.person, e.label) for e in rules.finish() if e.kind == "conversation"]
     assert rows == [(1, "with P2"), (2, "with P1")]
+
+
+def seated_at_laptop(track_id, x, look):
+    person = talker(track_id, x, look=look)
+    person.keypoints[[L_KNEE, R_KNEE], 1] = 155
+    return with_head_and_wrists(person, wrists=[(x, 160)]), Thing("laptop", (x - 25, 150, x + 25, 180), 0.5)
+
+
+@pytest.mark.parametrize("looks, talking", [((0, 0), False), ((1, -1), True)])
+def test_people_at_laptops_talk_only_if_they_turn_to_each_other_and_then_do_not_work(looks, talking):
+    rules = Rules("cam", NoStore())
+    people, things = zip(seated_at_laptop(1, 100, looks[0]), seated_at_laptop(2, 180, looks[1]))
+    for i in range(80):
+        rules.step(i * 0.1, list(people), things)
+    kinds = {(e.kind, e.label) for e in rules.finish() if e.kind in ("activity", "conversation")}
+    if talking:
+        assert kinds == {("conversation", "with P1"), ("conversation", "with P2")}
+    else:
+        assert kinds == {("activity", WORKING)}
