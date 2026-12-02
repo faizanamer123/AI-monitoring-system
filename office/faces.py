@@ -209,6 +209,8 @@ class Track:
     name: str = None                # settled identity
     unknown: bool = False           # settled as nobody enrolled
     logged: bool = False            # unknown entry written
+    fails: int = 0                  # rechecks in a row that did not look like `name`
+    latest: float = -1.0            # similarity at the last check
 
     @property
     def width(self):
@@ -226,9 +228,17 @@ class FaceTracks:
     least twice as often as anyone else. It is settled as unknown after `unknown_s` with
     `confirm` fingerprints and at most one stray match. A named track is fingerprinted
     again only every `recheck_s`, which saves most of the slow ArcFace work.
+
+    A track can jump to someone else when people pass each other. On a door video one
+    moved from a friend to a stranger, whose face then scored 0.03-0.12, and kept the
+    name. So a name is dropped after `release` rechecks in a row that match someone else
+    or score under `unlike` (a turned head scores low too, but not for that long), and
+    only one face in view can hold a name.
     """
 
-    def __init__(self, confirm=3, unknown_s=2.0, max_gap_s=1.0, recheck_s=1.0, reach=1.5):
+    def __init__(self, confirm=3, unknown_s=2.0, max_gap_s=1.0, recheck_s=1.0, reach=1.5,
+                 release=3, unlike=0.25):
+        self.release, self.unlike = release, unlike
         self.confirm, self.unknown_s, self.max_gap_s = confirm, unknown_s, max_gap_s
         self.recheck_s, self.reach = recheck_s, reach
         self.tracks, self.next_id = [], 1
@@ -270,16 +280,40 @@ class FaceTracks:
         track.checks += 1
         track.checked = t
         track.best = max(track.best, similarity)
+        track.latest = similarity
+        if track.name is not None and name != track.name:
+            # between `unlike` and the match limit proves nothing either way
+            track.fails += name is not None or similarity < self.unlike
+            if track.fails >= self.release:
+                self._release(track, t)
+        else:
+            track.fails = 0
         if name is not None:
             track.matches.setdefault(name, []).append((t, similarity))
         if track.name is None:
             counts = sorted(((len(v), n) for n, v in track.matches.items()), reverse=True)
             if counts and counts[0][0] >= self.confirm and (
                     len(counts) == 1 or counts[0][0] >= 2 * counts[1][0]):
-                track.name, track.unknown = counts[0][1], False
+                self._name(track, counts[0][1], t)
             elif (not track.unknown and t - track.start >= self.unknown_s
                   and track.checks >= self.confirm and sum(c for c, _ in counts) <= 1):
                 track.unknown = True
+
+    def _name(self, track, name, t):
+        """Give the name, unless another face in view holds it on better evidence."""
+        for other in self.tracks:
+            if other is not track and other.name == name and other.last == t:
+                if not other.fails and other.latest >= track.latest:
+                    return
+                self._release(other, t)
+        track.name, track.unknown, track.fails = name, False, 0
+
+    @staticmethod
+    def _release(track, t):
+        """Forget who this was; the face now starts again as nobody in particular."""
+        track.name, track.fails, track.checks = None, 0, 0
+        track.matches, track.start, track.best = {}, t, track.latest
+        track.unknown = track.logged = False
 
 
 @dataclass
