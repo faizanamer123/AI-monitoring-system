@@ -43,6 +43,7 @@ from office.perception import (DEFAULT_WEIGHTS, L_EAR, NOSE, R_EAR, SKELETON, TR
 from office.posture import POSTURES, SITTING, STANDING, UNKNOWN, WALKING, PostureTracker
 from office.skeleton import SkeletonEvents
 from office.stitch import IdStitcher, touches_edge
+from office.talking import ConversationLog, ConversationTracker
 from office.zones import at_door, doors_for, load_zones
 
 VIDEO_SUFFIXES = {".mp4", ".avi", ".mov", ".mkv"}
@@ -143,7 +144,7 @@ def blur_face(frame, person):
         frame[y1:y2, x1:x2] = cv2.GaussianBlur(frame[y1:y2, x1:x2], (k, k), 0)
 
 
-def draw(frame, people, labels, activities, things, blur, flashing=None):
+def draw(frame, people, labels, activities, things, blur, flashing=None, partners=None):
     for thing in things:
         x1, y1, x2, y2 = thing.box
         cv2.rectangle(frame, (x1, y1), (x2, y2), (0, 220, 255), 1)
@@ -163,6 +164,8 @@ def draw(frame, people, labels, activities, things, blur, flashing=None):
         x1, y1, x2, y2 = person.box
         cv2.rectangle(frame, (x1, y1), (x2, y2), color, 2)
         text = f"P{person.track_id} {label}" + (f" | {activity}" if activity != UNKNOWN else "")
+        if partners and person.track_id in partners:
+            text += " | in conversation with " + ", ".join(f"P{i}" for i in sorted(partners[person.track_id]))
         if flashing and person.track_id in flashing:
             cv2.putText(frame, flashing[person.track_id].upper(), (x1, min(y2 + 28, frame.shape[0] - 8)),
                         cv2.FONT_HERSHEY_SIMPLEX, 0.9, (0, 0, 255), 2, cv2.LINE_AA)
@@ -230,7 +233,8 @@ def run_source(source, name, args, store, out):
 
             if args.save_video or args.show:
                 flashing = {i: name for i, (name, when) in rules.recent.items() if t - when <= 2.5}
-                frame = draw(frame, people, labels, activities, things, args.blur_faces, flashing)
+                frame = draw(frame, people, labels, activities, things, args.blur_faces, flashing,
+                             rules.partners())
                 if args.save_video:
                     if writer is None:
                         writer = cv2.VideoWriter(str(out / f"{name}.mp4"),
@@ -291,7 +295,19 @@ class Rules:
         self.activity_log = EventLog(name, kind="activity", presence=False,
                                      lost_after=lost_after, confirm_s=confirm_s,
                                      min_segment=ACTIVITY_MIN_S)
+        self.conversations = ConversationTracker()
+        self.talking = {}               # (id, id) -> since, right now
+        self.talk_log = ConversationLog(name)
+        self.talk_events = []
         self.store = store
+
+    def partners(self):
+        """{id: ids they are in conversation with} right now."""
+        out = {}
+        for a, b in self.talking:
+            out.setdefault(a, set()).add(b)
+            out.setdefault(b, set()).add(a)
+        return out
 
     def step(self, t, raw_people, things=()):
         people = [p for p in drop_nested(raw_people)
@@ -326,6 +342,10 @@ class Rules:
         self.log.update(t, labels, onsets, edges)
         self.store.write(self.log.events[written:])
         self.store.write(self.activity_log.update(t, doing))
+        self.talking = self.conversations.update(t, people, labels)
+        closed = self.talk_log.update(t, self.talking)
+        self.talk_events += closed
+        self.store.write(closed)
         for gone in set(self.postures.history) - set(self.log.tracks):
             self.postures.forget(gone)
             self.activities.forget(gone)
@@ -336,8 +356,11 @@ class Rules:
         return people, labels, doing
 
     def finish(self):
-        self.store.write(self.log.close() + self.activity_log.close())
-        return sorted(self.log.events + self.activity_log.events, key=lambda e: e.start)
+        closed = self.talk_log.close()
+        self.talk_events += closed
+        self.store.write(self.log.close() + self.activity_log.close() + closed)
+        return sorted(self.log.events + self.activity_log.events + self.talk_events,
+                      key=lambda e: e.start)
 
 
 def replay_source(path, store, args):

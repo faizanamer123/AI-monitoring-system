@@ -11,6 +11,7 @@ Event kinds:
              "sitting" and "on_call" overlap, which is the point
   left       the id was not seen for `lost_after` seconds; timed at the last sighting
   change     a moment: sit down, stand up, enter or exit
+  conversation  a stretch in conversation, labelled "with P5" (office/talking.py)
 
 PRIVACY. Only these rows are stored, never frames. The database answers "how long did
 P3 sit" without holding a single image of P3.
