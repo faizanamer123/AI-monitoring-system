@@ -846,6 +846,26 @@ def test_being_near_is_not_enough_for_a_conversation(people, labels):
     assert conversation(people, labels=labels) == {}
 
 
+def turned(person, span):
+    """Shoulders `span` torso lengths apart: + facing the camera, - back to it."""
+    size, x = 50.0 if person.track_id != 9 else 30.0, (person.box[0] + person.box[2]) / 2
+    person.keypoints[L_SHOULDER, 0], person.keypoints[R_SHOULDER, 0] = x + span * size / 2, x - span * size / 2
+    return person
+
+
+@pytest.mark.parametrize("near, far, talking", [(-0.5, 0.5, True), (0.5, 0.5, False), (-0.5, -0.5, False)])
+def test_face_to_face_in_line_with_the_camera_is_a_conversation(near, far, talking):
+    """The nearer person looks much bigger, so only which way they face can tell."""
+    people = [turned(talker(1, 100), near), turned(talker(9, 120, torso=30.0), far)]
+    people[0].keypoints[NOSE, 2] = 0
+    assert bool(conversation(people)) == talking
+
+
+def test_two_people_apart_who_both_face_the_camera_are_not_in_conversation():
+    assert conversation([turned(talker(1, 100), 0.55), turned(talker(2, 212), 0.55)]) == {}
+    assert conversation([turned(talker(1, 100), 0.1), turned(talker(2, 212), 0.1)]) != {}
+
+
 def test_a_moment_together_is_not_a_conversation():
     assert conversation([talker(1, 100), talker(2, 180)], seconds=2.0) == {}
 
