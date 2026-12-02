@@ -31,7 +31,7 @@ from pathlib import Path
 
 import cv2
 
-from office.activity import ACTIVITIES, WITH_HANDS, ActivityTracker
+from office.activity import ACTIVITIES, WITH_HANDS, WORKING, ActivityTracker
 from office.cache import TrackWriter, cached_frame_size, read_tracks
 from office.events import EventLog, EventStore, PostureChanges, summarise
 from office.hands import DEFAULT_WEIGHTS as HAND_WEIGHTS
@@ -316,8 +316,9 @@ class Rules:
             people = self.stitcher.update(people, t)
         seated_spot = {p.track_id: not self.seats or at_door(p.box, self.seats) for p in people}
         labels = {p.track_id: self.postures.update(p, t, seated_spot[p.track_id]) for p in people}
-        doing = {p.track_id: self.activities.update(p, labels[p.track_id], things, t)
-                 for p in people}
+        occupied = self.conversations.occupied()
+        doing = {p.track_id: self.activities.update(p, labels[p.track_id], things, t,
+                                                    p.track_id in occupied) for p in people}
         if self.doors:
             edges = {p.track_id: at_door(p.box, self.doors) for p in people}
         elif self.frame_size:
@@ -341,8 +342,14 @@ class Rules:
                     print(f"{t:7.1f}s  P{track_id}  {change[0]}", flush=True)
         self.log.update(t, labels, onsets, edges)
         self.store.write(self.log.events[written:])
+        # nobody talks and works at once: a conversation replaces working. Someone at a computer
+        # must turn to the other person to be in one (see ConversationTracker).
+        self.talking = self.conversations.update(
+            t, people, labels, {i for i, what in doing.items() if what == WORKING})
+        for i in self.conversations.occupied():
+            if doing.get(i) == WORKING:
+                doing[i] = UNKNOWN
         self.store.write(self.activity_log.update(t, doing))
-        self.talking = self.conversations.update(t, people, labels)
         closed = self.talk_log.update(t, self.talking)
         self.talk_events += closed
         self.store.write(closed)

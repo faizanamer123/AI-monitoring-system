@@ -3,7 +3,7 @@ What is a person DOING, as opposed to their posture -- from pose + nearby object
 
     on_call       a phone at the head, with a hand raised to it
     using_phone   a phone at a hand, away from the head (texting, scrolling)
-    working       seated with a laptop, keyboard, monitor or mouse within reach
+    working       seated with a laptop, keyboard or monitor at the hands
 
 Anything else is "unknown" -- no activity we recognise, which the event log does not
 store as a segment. Activity runs IN PARALLEL with posture: a person can be sitting and
@@ -40,6 +40,14 @@ CALL_HAND = 0.5     # and a wrist raised to within this many of the head
 CALL_HAND_BOX = 0.45  # and, with the hand detector, a detected hand's centre within this many
 HOLD_DIST = 0.6     # ... of a wrist
 REACH = 0.5         # computer centre within the person box widened by this fraction
+# Chairs and desks are detected as laptops and monitors as surely as real ones (scores of
+# 0.26-0.7 against 0.31 for a real laptop), so size and place decide: on seven videos the
+# false ones were mostly under 0.6 torsos wide and 1-2 torsos from the hands.
+COMPUTER_WIDTH = 0.65   # torso lengths, at least
+COMPUTER_HAND = 0.6     # torso lengths from its box to a wrist in view, at most
+# Gesturing hands in a conversation were detected as a phone at 0.26-0.29. Asking this of
+# everyone cost too much: phone F1 on MEVA fell from 0.52 to 0.46.
+TALKING_PHONE_SCORE = 0.3   # a phone in the hands of someone in conversation, at least
 # How detected hands (office/hands.py) combine with pose wrists as evidence that a phone is
 # held, or raised to the head: "off" (wrists only), "or", "and", or "hand" (hands only).
 # With the hand detector running, "and" is used: on MEVA it cut phone false alarms from
@@ -112,9 +120,23 @@ def _near_person(box, person, widen):
     return x1 - mx <= cx <= x2 + mx and y1 - my <= cy <= y2 + my
 
 
-def classify_activity(person, posture, things, hand_mode=None, in_call=False):
+def _box_gap(box, point):
+    """Distance from a point to a box, 0 inside it."""
+    x1, y1, x2, y2 = box
+    return float(np.hypot(max(x1 - point[0], 0, point[0] - x2), max(y1 - point[1], 0, point[1] - y2)))
+
+
+def _at_computer(person, things):
+    scale = _scale(person)
+    return any(t.name in COMPUTER and t.box[2] - t.box[0] >= COMPUTER_WIDTH * scale
+               and _near_person(t.box, person, REACH)
+               and any(_box_gap(t.box, w) <= COMPUTER_HAND * scale for w in _seen_wrists(person))
+               for t in things)
+
+
+def classify_activity(person, posture, things, hand_mode=None, in_call=False, talking=False):
     """One frame: on_call / using_phone / working / unknown. in_call: the person is already
-    on a call, so the looser limits that end one apply."""
+    on a call, so the looser limits that end one apply. talking: they are in conversation."""
     hand_mode = hand_mode or HAND_MODE
     stay = CALL_STAY if in_call else 1.0
     kp = person.keypoints
@@ -124,7 +146,8 @@ def classify_activity(person, posture, things, hand_mode=None, in_call=False):
 
     hands = [t for t in things if t.name == "hand" and _near_person(t.box, person, 0.25)]
     holding = False
-    for phone in (t for t in things if t.name == "cell phone" and _near_person(t.box, person, 0.25)):
+    for phone in (t for t in things if t.name == "cell phone" and (not talking or t.score >= TALKING_PHONE_SCORE)
+                  and _near_person(t.box, person, 0.25)):
         where = centre(phone.box)
         in_hand = any(_hand_on(phone.box, h.box) for h in hands)
         if head is not None and np.linalg.norm(where - head) <= CALL_DIST * stay * scale and _evidence(
@@ -138,8 +161,7 @@ def classify_activity(person, posture, things, hand_mode=None, in_call=False):
     if holding:
         return USING_PHONE
 
-    if posture == SITTING and any(t.name in COMPUTER and _near_person(t.box, person, REACH)
-                                  for t in things):
+    if posture == SITTING and _at_computer(person, things):
         return WORKING
     return UNKNOWN
 
@@ -154,10 +176,10 @@ class ActivityTracker:
         self.history = {}
         self.current = {}
 
-    def update(self, person, posture, things, t):
+    def update(self, person, posture, things, t, talking=False):
         history = self.history.setdefault(person.track_id, deque())
         in_call = self.current.get(person.track_id) == ON_CALL
-        history.append((t, classify_activity(person, posture, things, self.hand_mode, in_call)))
+        history.append((t, classify_activity(person, posture, things, self.hand_mode, in_call, talking)))
         while history and t - history[0][0] > self.window_s:
             history.popleft()
         votes = [label for _, label in history]
