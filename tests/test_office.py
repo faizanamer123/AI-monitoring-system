@@ -959,3 +959,36 @@ def test_a_visitor_at_someones_desk_is_in_conversation(visitor_look, seated_labe
     seated, visitor = talker(1, 100, look=-1), talker(2, 160, look=visitor_look, torso=75.0)
     people = [seated, visitor]
     assert bool(conversation(people, labels={1: seated_label, 2: STANDING})) == talking
+
+
+def desk_visit(seconds, seated_label=SITTING):
+    """P1 seated looking down at their phone, P2 standing beside them turned to them."""
+    tracker = ConversationTracker()
+    seated, visitor = talker(1, 100, look=-1), talker(2, 160, look=-1, torso=75.0)
+    for i in range(int(seconds * 10) + 1):
+        tracker.update(i * 0.1, [seated, visitor], {1: seated_label, 2: STANDING})
+    return tracker, seated, visitor
+
+
+def test_the_seated_person_in_a_desk_visit_keeps_the_usual_phone_limit():
+    tracker, _, _ = desk_visit(5.0)
+    assert tracker.phone_strict() == {2}
+
+
+def test_a_desk_visit_stops_working_only_once_confirmed():
+    tracker, _, _ = desk_visit(0.5)
+    assert 1 in tracker.occupied() and 1 not in tracker.not_working()
+    tracker, _, _ = desk_visit(5.0)
+    assert tracker.not_working() == {1, 2}
+
+
+def test_a_person_of_unknown_posture_counts_as_seated_only_with_their_head_lower():
+    tracker, seated, visitor = desk_visit(5.0, seated_label=UNKNOWN)
+    assert seated.box[1] > visitor.box[1] and tracker.talking
+    import office.talking as talking
+    old, talking.VISIT_BELOW = talking.VISIT_BELOW, 10.0
+    try:
+        tracker, _, _ = desk_visit(5.0, seated_label=UNKNOWN)
+        assert not tracker.talking
+    finally:
+        talking.VISIT_BELOW = old

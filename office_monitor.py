@@ -320,9 +320,9 @@ class Rules:
             people = self.stitcher.update(people, t)
         seated_spot = {p.track_id: not self.seats or at_door(p.box, self.seats) for p in people}
         labels = {p.track_id: self.postures.update(p, t, seated_spot[p.track_id]) for p in people}
-        occupied = self.conversations.occupied()
+        strict = self.conversations.phone_strict()
         doing = {p.track_id: self.activities.update(p, labels[p.track_id], things, t,
-                                                    p.track_id in occupied) for p in people}
+                                                    p.track_id in strict) for p in people}
         if self.doors:
             edges = {p.track_id: at_door(p.box, self.doors) for p in people}
         elif self.frame_size:
@@ -350,7 +350,7 @@ class Rules:
         # must turn to the other person to be in one (see ConversationTracker).
         self.talking = self.conversations.update(
             t, people, labels, {i for i, what in doing.items() if what == WORKING})
-        for i in self.conversations.occupied():
+        for i in self.conversations.not_working():
             if doing.get(i) == WORKING:
                 doing[i] = UNKNOWN
         self.store.write(self.activity_log.update(t, doing))
