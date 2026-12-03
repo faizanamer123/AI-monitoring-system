@@ -17,7 +17,7 @@ import numpy as np
 
 from .events import Event
 from .perception import L_EAR, L_SHOULDER, NOSE, R_EAR, R_SHOULDER
-from .posture import MIN_CONF, WALKING, torso_length
+from .posture import MIN_CONF, SITTING, STANDING, WALKING, torso_length
 
 # Chosen on 123 MEVA clips (135 settings), for precision over recall: 0.83 of the labelled
 # people it named were talking, where naming everyone would be right 0.58 of the time.
@@ -34,6 +34,13 @@ LOOK_AWAY = 0.7     # a head turned this far from the other person rules the pai
 IN_LINE_NEAR, IN_LINE_SIMILAR, IN_LINE_TURN = 1.5, 0.5, 0.3
 APART, FRONTAL = 2.0, 0.4
 BUSY_FACING = 0.3   # two people of whom one is at a computer must also turn this far to each other
+# A visit to someone's desk: one person standing right next to a seated one, head turned to
+# them. The seated one may keep looking at their phone or screen, and the standing one, nearer
+# the camera, looks bigger, so neither the look-away nor the usual size check applies.
+# VISIT_NEAR = 0 turns it off. Provisional, to be chosen on the 123 MEVA training clips.
+VISIT_NEAR = 1.5        # torso lengths, at most
+VISIT_SIMILAR = 0.6     # smaller torso / larger, at least
+VISIT_FACING = 0.3      # the standing person's head turned towards the seated one, at least
 WINDOW_S = 3.0      # judged over this long ...
 START, STAY = 0.7, 0.4      # ... starts at this share of it, ends below this one
 
@@ -84,6 +91,19 @@ def pair_features(a, b):
             body_turn(larger), body_turn(smaller))
 
 
+def visiting(a, b, postures, features):
+    """One standing right next to the other, who is seated, and turned to them."""
+    if not VISIT_NEAR or set(postures) != {SITTING, STANDING}:
+        return False
+    distance, ratio = features[:2]
+    if distance > VISIT_NEAR or ratio < VISIT_SIMILAR:
+        return False
+    standing, seated = (a, b) if postures[0] == STANDING else (b, a)
+    turned = look(standing)
+    side = np.sign((seated.box[0] + seated.box[2]) / 2 - (standing.box[0] + standing.box[2]) / 2)
+    return turned is not None and side * turned >= VISIT_FACING
+
+
 class ConversationTracker:
     def __init__(self, near=NEAR, similar=SIMILAR, look_away=LOOK_AWAY, window_s=WINDOW_S,
                  start=START, stay=STAY):
@@ -107,10 +127,13 @@ class ConversationTracker:
     def update(self, t, people, labels, busy=()):
         """{(id, id): since} for the pairs in conversation now. busy: ids at a computer."""
         people = sorted(people, key=lambda p: p.track_id)
-        engaged = {(a.track_id, b.track_id):
-                   WALKING not in (labels.get(a.track_id), labels.get(b.track_id))
-                   and self.engaged(pair_features(a, b), a.track_id in busy or b.track_id in busy)
-                   for a, b in combinations(people, 2)}
+        engaged = {}
+        for a, b in combinations(people, 2):
+            postures = (labels.get(a.track_id), labels.get(b.track_id))
+            features = pair_features(a, b)
+            engaged[a.track_id, b.track_id] = WALKING not in postures and (
+                self.engaged(features, a.track_id in busy or b.track_id in busy)
+                or visiting(a, b, postures, features))
         return self.vote(t, engaged)
 
     def occupied(self):
