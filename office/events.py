@@ -171,8 +171,10 @@ class EventLog:
     def steady(self, t):
         """{id: label} for the labels that have lasted min_segment by `t`, so what is shown on
         screen is what the timeline will keep: a phone glimpsed for a moment shows nothing."""
+        # measured to when the label was last actually seen: frames of unknown held over a
+        # gap do not count, since the timeline does not count them either
         return {i: tr["label"] for i, tr in self.tracks.items()
-                if tr["label"] != UNKNOWN and t - tr["since"] >= self.min_segment}
+                if tr["label"] != UNKNOWN and tr["last_known"] - tr["since"] >= self.min_segment}
 
     def close(self):
         """End of the source: close every open segment. Returns the events it closed.
