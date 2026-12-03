@@ -948,3 +948,23 @@ def test_unseen_frames_do_not_count_towards_showing_an_activity():
     log.update(2.5, {1: "unknown"})     # held over the gap, but not seen
     assert log.steady(2.5) == {}
     assert [e for e in log.close() if e.kind == "activity"] == []
+
+
+# --- nothing leaves the machine ------------------------------------------------------------
+
+def test_the_model_library_never_reports_usage():
+    from office.offline import no_usage_events
+    no_usage_events()
+    from ultralytics.utils.events import events
+    assert events.enabled is False
+
+
+def test_every_file_that_loads_a_yolo_model_switches_usage_reports_off():
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1]
+    skip = {".venv", "node_modules", "web", "env", ".git"}
+    loaders = [p for p in root.rglob("*.py") if not skip & set(p.relative_to(root).parts)
+               and "from ultralytics import" in p.read_text(errors="ignore")]
+    assert loaders, "expected the YOLO loaders to be found"
+    missing = [str(p.relative_to(root)) for p in loaders if "no_usage_events()" not in p.read_text()]
+    assert missing == [], f"these load YOLO without no_usage_events(): {missing}"

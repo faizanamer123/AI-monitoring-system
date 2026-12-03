@@ -51,6 +51,8 @@ def parse_args():
 def main():
     args = parse_args()
     from ultralytics import YOLO
+    from office.offline import no_usage_events
+    no_usage_events()     # Ultralytics reports usage to Google unless told not to
 
     from detect_hands import yolo_device
 

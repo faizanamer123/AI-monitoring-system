@@ -54,6 +54,8 @@ class PersonTracker:
     def __init__(self, weights=DEFAULT_WEIGHTS, conf=0.3, imgsz=640, device="auto",
                  tracker=TRACKER_CONFIG):
         from ultralytics import YOLO
+        from office.offline import no_usage_events
+        no_usage_events()     # Ultralytics reports usage to Google unless told not to
 
         from detect_hands import yolo_device
 
