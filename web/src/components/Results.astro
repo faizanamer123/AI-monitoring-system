@@ -1,218 +1,250 @@
 ---
+/**
+ * Measured, not promised: the log's printed totals. A 4/8 split: on the left the title and the
+ * answer in plain words, with "How it was tested" set at the foot of the column, level with the
+ * sheet's last line; on the right a printed sheet of today's scores in two columns, the overall
+ * scores beside what it found, each set like a receipt's line item: what was measured, the figure
+ * in large type, an honest 0–1 bar, then its catch and the commit that measured it. The method, the
+ * history at 640 px and every source sit behind the disclosure.
+ *
+ * Motion (once, when 30% of the section is in view after the reader has scrolled; none under
+ * reduced motion): the answer's highlight draws, a print head passes down the sheet, each figure's
+ * digits roll up from 0 like an odometer, row by row, each bar draws left to right and the call
+ * squares print in order (found, missed, then the false alarms). Every figure is its final text in
+ * the HTML and rests there: the rolling strip is CSS-drawn over the digit only while it rolls (and
+ * only where the browser can hide that strip from screen readers), so nothing reads or captures a
+ * wrong number at rest. Transforms, opacity and clip-path only; no script runs per frame.
+ */
 import BarChart from './BarChart.astro';
-import Icon from './Icon.astro';
+import Units from './proof/Units.astro';
 import { rich } from '../lib/rich';
-import { url } from '../lib/url';
-import { KPIS, PANELS } from '../data/evidence';
+import { PROOF, commitUrl } from '../data/evidence';
 
-interface Props {
-  /** home page: the four headline numbers and a link, no tabs */
-  compact?: boolean;
-  title?: string;
-}
-const { compact = false, title = 'Measured, not promised' } = Astro.props;
-const panels = PANELS;
-const kpis = KPIS;
+const { scores, found, method, sources, asOf, clips } = PROOF;
+/** the answer in plain words, said only while the two best scores really are about half marks */
+const best = [...scores].sort((a, b) => b.value - a.value).slice(0, 2);
+const half = best.length === 2 && best.every((s) => Math.abs(s.value - 0.5) < 0.05);
+/** a figure's characters with its digits marked to roll; the "of 40" of a count stays still */
+interface Ch { d?: string; t?: string; k?: number }
+const chars = (figure: string): Ch[] => {
+  const [head, ...rest] = figure.split(' of ');
+  const out: Ch[] = [...head].map((c) => (/\d/.test(c) ? { d: c } : { t: c }));
+  return rest.length ? [...out, { t: ` of ${rest.join(' of ')}` }] : out;
+};
+/** the figure's characters, each digit numbered (k) for its place in the roll */
+const fig = (figure: string): Ch[] => {
+  let k = 0;
+  return chars(figure).map((c) => (c.d !== undefined ? { ...c, k: k++ } : c));
+};
 ---
-<section class:list={['section results', { 'results--compact': compact }]} id="results" aria-labelledby="results-title" data-signature={compact ? undefined : 'measured'} data-sx-surface="light">
+<section class="section section--paper section--xl results" id="results" aria-labelledby="results-title" data-signature="measured" data-sx-surface="light" data-arrive>
   <div class="section__bg" aria-hidden="true">
-    <span class="results__wash"></span>
+    <svg class="results__grid" width="100%" height="100%">
+      <defs>
+        <pattern id="results-graph" width="24" height="24" patternUnits="userSpaceOnUse">
+          <path d="M24 0H0V24" fill="none" stroke="#dfe6ed" stroke-width="1" />
+        </pattern>
+      </defs>
+      <rect width="100%" height="100%" fill="url(#results-graph)" />
+    </svg>
   </div>
 
-  <div class="container">
-    <div class="section-head reveal">
-      <h2 id="results-title">{title === 'Measured, not promised' ? <>Measured, <span class="hl">not promised</span></> : title}</h2>
-      <p class="lead">
-        Every main change was kept or dropped on a test score. Here are the scores, what each change cost, and what
-        has not been tested yet. Scores run from 0 to 1: 1 would mean every event found and nothing made up.
-      </p>
-    </div>
-
-    <ul class="kpis" aria-label="Headline results">
-      {kpis.map((k, i) => (
-        <li class="kpi reveal" style={`--i:${i}`}>
-          <span class="kpi__tag">{k.dataset}</span>
-          <span class="kpi__value" data-count={k.scale !== undefined ? k.value : undefined}>{k.value}</span>
-          {k.scale !== undefined && (
-            <span class="kpi__track" role="img" aria-label={`${k.value} on a scale from 0 to 1`}><span style={`--v:${k.scale}`}></span></span>
-          )}
-          <span class="kpi__text">{k.text}</span>
-        </li>
-      ))}
-    </ul>
-
-    {compact ? (
-      <a class="link-arrow reveal" href={url('results/')}>See every scored run, the trade-offs and what was never measured <Icon name="arrow" /></a>
-    ) : (<>
-    <div class="tabs reveal" data-tabs>
-      <div class="tablist" role="tablist" aria-label="Detection problem">
-        {panels.map((p, i) => (
-          <button type="button" role="tab" id={`tab-${p.id}`} aria-controls={`panel-${p.id}`} aria-selected={i === 0 ? 'true' : 'false'} tabindex={i === 0 ? 0 : -1}>
-            {p.tab}
-          </button>
-        ))}
+  <div class="container-wide results__layout">
+    <div class="results__say">
+      <div class="results__top">
+        <p class="eyebrow">Results</p>
+        <h2 id="results-title">Measured, <em>not promised.</em></h2>
+        {half && <p class="results__proof">Its best scores: <strong>about half marks.</strong></p>}
       </div>
-
-      {panels.map((p) => (
-        <div class="panel" role="tabpanel" id={`panel-${p.id}`} aria-labelledby={`tab-${p.id}`} tabindex="0">
-          <BarChart panel={p} />
-
-          <div class="panel__notes">
-            <div>
-              <h3>What changed<span class="sr-only">: {p.tab}</span></h3>
-              <p set:html={rich(p.changed)} />
-            </div>
-            <div class="catch">
-              <h3>The catch<span class="sr-only">: {p.tab}</span></h3>
-              <p set:html={rich(p.caveat)} />
-            </div>
-          </div>
+      <details class="method">
+        <summary><span>How it was tested</span><span class="method__sign" aria-hidden="true"></span></summary>
+        <div class="method__body">
+          {method.map((m) => <p set:html={rich(m)} />)}
+          <p class="method__src">{sources}</p>
         </div>
-      ))}
+      </details>
     </div>
 
-    <details class="method reveal">
-      <summary><span>How it was tested, and what the words mean</span><span class="chev" aria-hidden="true"></span></summary>
-      <div class="method__body">
-        <p>
-          Precision is how often a reported event was real; recall is how many real events were reported; F1 combines
-          the two. MEVA is public 1080p video from high, fixed cameras; the tests used two of its rooms, a school
-          cafeteria and a bus-station waiting room. MM-Office is a set of office recordings, each filmed by four
-          cameras, licensed for non-commercial research use.
-        </p>
-        <p>
-          A reported moment counts if it falls inside a labelled event of the same type, widened by 2 seconds either
-          side; a phone activity counts if it overlaps a labelled one. Matching is by type and time, not by person,
-          which is lenient in a crowded room. The scorers compute 95% confidence ranges by resampling, but those ranges
-          were not recorded alongside these numbers. Not scored at all: the “working at a computer” activity, and how
-          long people sat, stood or walked.
-        </p>
-        <p class="method__sources">
-          Where each number comes from: {panels.map((p, i) => <>{i > 0 && '; '}{p.tab}: {p.source}</>)}.
-        </p>
+    <figure class="sheet totals lock-on" aria-labelledby="totals-title" data-totals>
+      <figcaption class="totals__head">
+        <span class="mono-label" id="totals-title">{clips} public test clips</span>
+        <span class="mono-label">{asOf}</span>
+      </figcaption>
+
+      <div class="totals__cols">
+        <div class="totals__col">
+          <p class="mono-label totals__group">Overall score, out of 1</p>
+          <ol class="totals__list">
+            {scores.map((s, row) => (
+              <li class="totals__row" style={`--row:${row}`}>
+                <h3 class="totals__what">{s.what}</h3>
+                <p class="totals__fig">{fig(s.figure).map((c) => (c.d !== undefined ? <span class="dg" style={`--d:${c.d};--k:${c.k}`}><span class="dg__v">{c.d}</span></span> : c.t))}</p>
+                <div class="totals__viz"><BarChart value={s.value} /></div>
+                <p class="totals__catch">{s.catch}</p>
+                <a class="totals__src" href={commitUrl(s.commit)} rel="noopener" aria-label={`Measured in commit ${s.commit}`}>{s.commit}</a>
+              </li>
+            ))}
+          </ol>
+        </div>
+
+        <div class="totals__col">
+          <p class="mono-label totals__group">Found</p>
+          <ol class="totals__list">
+            {found.map((s, row) => (
+              <li class="totals__row" style={`--row:${row + 1}`}>
+                <h3 class="totals__what">{s.what}</h3>
+                <p class="totals__fig">{fig(s.figure).map((c) => (c.d !== undefined ? <span class="dg" style={`--d:${c.d};--k:${c.k}`}><span class="dg__v">{c.d}</span></span> : c.t))}</p>
+                <div class="totals__viz">{s.units ? <Units {...s.units} /> : <BarChart value={s.value} />}</div>
+                <p class="totals__catch">{s.catch}</p>
+                <a class="totals__src" href={commitUrl(s.commit)} rel="noopener" aria-label={`Measured in commit ${s.commit}`}>{s.commit}</a>
+              </li>
+            ))}
+          </ol>
+          <p class="totals__foot">1 = every event found, nothing made up.</p>
+        </div>
       </div>
-    </details>
-    </>)}
+
+      <span class="totals__scan" aria-hidden="true"></span>
+    </figure>
   </div>
 </section>
 
 <style>
-  .kpis { list-style: none; margin: 0 0 clamp(1.5rem, 1.2rem + 1.5vw, 2.25rem); padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
-  .results__wash {
-    position: absolute; right: -6%; top: -12%; width: min(94vw, 980px); height: min(100%, 620px);
-    background: radial-gradient(106% 118% at 100% 0%, rgb(var(--primary-rgb) / 0.12) 0%, rgb(var(--primary-rgb) / 0.06) 32%, rgb(var(--primary-rgb) / 0.02) 60%, transparent 82%);
-  }
-  .kpi {
-    position: relative; overflow: hidden; display: grid; gap: 0.45rem; align-content: start; padding: 1.35rem 1.3rem 1.25rem;
-    border-radius: var(--radius); background: var(--surface); border: 1px solid var(--border);
-  }
-  .kpi__value { font-family: var(--font-display); font-size: clamp(2rem, 1.5rem + 1.4vw, 2.75rem); font-weight: 600; letter-spacing: -0.015em; line-height: 1.05; color: var(--text); font-variant-numeric: tabular-nums; }
-  .kpi__text { font-size: 0.9375rem; color: var(--text-2); line-height: 1.45; }
-  .kpi__tag { font-family: var(--font-sans); font-size: 0.8125rem; font-weight: 600; color: var(--muted); }
-  /* the same bar vocabulary as the charts: a 0–1 track, the score as its fill */
-  .kpi__track { display: block; height: 6px; border-radius: 999px; background: var(--border); overflow: hidden; }
-  .kpi__track span { display: block; height: 100%; width: calc(var(--v) * 100%); border-radius: 999px; background: var(--primary); transform-origin: left; }
-  /* the bar grows as the tile comes into view (the .js-fade contract keeps it full without JS) */
-  @media (prefers-reduced-motion: no-preference) {
-    :global(.js-fade) .kpi .kpi__track span { transform: scaleX(0); transition: transform 1400ms var(--ease) 150ms; }
-    :global(.js-fade) .kpi:global(.is-in) .kpi__track span { transform: none; }
+  .results { --section-y: var(--section-y-xl); }
+  /* graph paper, only in the margins */
+  .results__grid {
+    position: absolute; inset: 0; opacity: 0.9;
+    -webkit-mask-image: radial-gradient(60% 75% at 66% 50%, transparent 45%, #000 85%); mask-image: radial-gradient(60% 75% at 66% 50%, transparent 45%, #000 85%);
   }
 
-  .tabs { background: var(--surface); border-radius: calc(var(--radius) + 4px); box-shadow: var(--shadow-soft); overflow: hidden; }
-  .tablist { display: flex; gap: 0.25rem; padding: 0.5rem; border-bottom: 1px solid var(--border); background: var(--bg-tint); overflow-x: auto; scrollbar-width: thin; }
-  [role='tab'] {
-    flex: none; min-height: 44px; padding: 0.5rem 1rem; border: 1px solid transparent; border-radius: 999px; background: transparent;
-    color: var(--text-2); font-weight: 500; font-size: 0.9375rem; cursor: pointer; white-space: nowrap;
-    transition: background-color var(--t-state) ease, color var(--t-state) ease;
+  .results__layout { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: clamp(1rem, 2vw, 2rem); row-gap: 2.5rem; }
+  /* the left column runs the sheet's full height: the title and the answer at the top, the method
+     at the foot, level with the sheet's last line (the disclosure opens downwards from there) */
+  .results__say { grid-column: 1 / span 4; display: flex; flex-direction: column; justify-content: space-between; gap: 2rem; }
+  .results__top { display: grid; gap: 1.5rem; }
+  .results__say h2 em { color: var(--primary); }
+  .results__proof {
+    max-width: 18ch; font-family: var(--font-display); font-size: var(--fs-h3); font-weight: 380;
+    line-height: 1.2; letter-spacing: -0.015em; color: var(--text); font-optical-sizing: auto;
   }
-  [role='tab']:hover { color: var(--text); background: rgb(var(--primary-rgb) / 0.08); }
-  [role='tab'][aria-selected='true'] { background: var(--surface); color: var(--text); font-weight: 600; border-color: var(--border); box-shadow: inset 0 -2px 0 var(--primary); }
+  .results__proof strong { position: relative; isolation: isolate; font-weight: 380; font-style: italic; white-space: nowrap; }
+  .results__proof strong::after {
+    content: ''; position: absolute; z-index: -1; left: 0; right: 0; bottom: 0.04em; height: 0.38em;
+    background: rgb(var(--primary-rgb) / 0.16); transform-origin: left center;
+  }
 
-  .panel { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: clamp(1.5rem, 1rem + 2.5vw, 3rem); padding: clamp(1.25rem, 1rem + 1.5vw, 2.25rem); }
-  .panel[hidden] { display: none; }
-  .tabs:not(.is-enhanced) .tablist { display: none; }
-  .tabs:not(.is-enhanced) .panel + .panel { border-top: 1px solid var(--border); }
-  .panel:focus-visible { outline-offset: -4px; }
-
-
-
-
-  .panel__notes { display: grid; gap: 1.1rem; align-content: start; }
-  .panel__notes h3 { font-size: 1rem; margin-bottom: 0.3rem; }
-  .panel__notes p { color: var(--text-2); font-size: 0.9375rem; }
-  .catch { padding: 1rem 1.1rem; border-radius: var(--radius-sm); background: var(--bg-tint); border: 1px solid var(--border); }
-  .catch h3 { color: var(--text); }
-  .method__sources { font-size: 0.875rem; color: var(--muted); }
-  .method { margin-top: 1.25rem; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); }
-  .method summary { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 48px; padding: 0.6rem 1rem; cursor: pointer; list-style: none; font-weight: 700; font-size: 0.9375rem; }
+  /* the method: a quiet disclosure */
+  .method { border-top: 1px solid var(--paper-line); border-bottom: 1px solid var(--paper-line); max-width: 36rem; }
+  .method summary {
+    display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 52px; cursor: pointer; list-style: none;
+    font-weight: 650; font-size: var(--fs-small); color: var(--text);
+  }
   .method summary::-webkit-details-marker { display: none; }
-  .method .chev { width: 9px; height: 9px; flex: none; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); transition: transform var(--t-state) var(--ease-out-expo); }
-  .method[open] .chev { transform: rotate(-135deg); }
-  .method__body { display: grid; gap: 0.6rem; padding: 0 1rem 1rem; font-size: 0.9375rem; color: var(--text-2); max-width: 70ch; }
+  .method summary:hover { color: var(--primary-dark); }
+  .method__sign { position: relative; flex: none; width: 14px; height: 14px; }
+  .method__sign::before, .method__sign::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 1.5px; background: currentColor; translate: 0 -50%; transition: rotate 260ms var(--ease-lock); }
+  .method__sign::after { rotate: 90deg; }
+  .method[open] .method__sign::after { rotate: 0deg; }
+  .method__body { display: grid; gap: 0.85rem; padding: 0.25rem 0 1.5rem; font-size: var(--fs-small); line-height: 1.6; color: var(--text-2); }
+  .method__body :global(code) { font-size: var(--fs-mono); }
+  .method__src { font-family: var(--font-mono); font-size: var(--fs-label); line-height: 1.6; color: var(--muted); }
 
-  @media (max-width: 960px) {
-    .kpis { grid-template-columns: minmax(0, 1fr); }
-    .panel { grid-template-columns: 1fr; }
+  /* ---------- the printed sheet: two columns of line items, a dashed fold between them */
+  .totals {
+    --lock-color: var(--ink); --lock-gap: 12px; --lock-arm: 22px;
+    grid-column: 5 / -1; align-self: start; position: relative; margin: 0;
+    padding: clamp(1.25rem, 0.75rem + 1.6vw, 2.25rem) clamp(1.25rem, 0.75rem + 2vw, 2.75rem) clamp(1.25rem, 0.75rem + 1.2vw, 1.75rem);
+    border-radius: var(--r); overflow: visible;
   }
+  .totals__head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.25rem 1.5rem; padding-bottom: 0.9rem; border-bottom: 1.5px dashed #c9d4de; }
+  .totals__head .mono-label:first-child { color: var(--text); }
+  .totals__cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .totals__col { min-width: 0; display: flex; flex-direction: column; }
+  .totals__col:first-child { padding-right: clamp(1.25rem, 0.5rem + 1.8vw, 2.5rem); }
+  .totals__col + .totals__col { padding-left: clamp(1.25rem, 0.5rem + 1.8vw, 2.5rem); border-left: 1.5px dashed #c9d4de; }
+  .totals__group { margin: 1.4rem 0 0; }
+  .totals__list { list-style: none; margin: 0; padding: 0; }
+  .totals__row {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'what fig' 'viz viz' 'catch src';
+    column-gap: 1rem; row-gap: 0.5rem; align-items: baseline;
+    padding: 0.85rem 0 0.95rem; border-bottom: 1px solid var(--paper-line);
+  }
+  .totals__row:last-child { border-bottom: 0; }
+  .totals__what { grid-area: what; font-family: var(--font-sans); font-size: var(--fs-body); font-weight: 650; line-height: 1.3; letter-spacing: -0.01em; color: var(--text); }
+  .totals__fig {
+    grid-area: fig; justify-self: end; font-family: var(--font-display); font-size: var(--fs-h2); font-weight: 340;
+    line-height: 0.9; letter-spacing: -0.035em; color: var(--text); font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; font-optical-sizing: auto;
+  }
+  .totals__viz { grid-area: viz; min-width: 0; padding-block: 0.2rem 0.1rem; }
+  .totals__catch { grid-area: catch; font-size: var(--fs-small); line-height: 1.45; color: var(--text-2); }
+  .totals__src {
+    grid-area: src; justify-self: end; font-family: var(--font-mono); font-size: var(--fs-label); color: var(--muted);
+    text-decoration: none; padding-block: 0.15rem; border-bottom: 1px dotted #9fb0c0;
+  }
+  .totals__src:hover { color: var(--primary-dark); border-bottom-style: solid; }
+  /* the scale's key closes the second column, level with the first column's last line */
+  .totals__foot { margin-top: auto; padding-top: 1rem; font-family: var(--font-mono); font-size: var(--fs-label); line-height: 1.5; color: var(--muted); }
+
+  /* the print head: a line at the foot of a sheet-sized layer that starts just above the sheet and
+     passes down it once; it never covers anything (no fill), and at rest it is not there */
+  .totals__scan {
+    position: absolute; inset: 0; pointer-events: none; opacity: 0; transform: translateY(-100%);
+    background: linear-gradient(180deg, transparent calc(100% - 28px), rgb(29 95 150 / 0.08) calc(100% - 10px), rgb(29 95 150 / 0.55) calc(100% - 1px), transparent);
+  }
+
+  /* ---------- arrival: once, keyed on [data-play] and [data-roll] (set together by the script
+     below; proof/arrive.ts), never under reduced motion */
+  .dg { position: relative; display: inline-block; }
+  @media (prefers-reduced-motion: no-preference) {
+    [data-play] .results__proof strong::after { animation: results-mark 800ms var(--ease-lock) 150ms both; }
+    [data-play] .totals__scan { animation: results-scan 900ms cubic-bezier(0.45, 0, 0.25, 1) 80ms both; }
+    /* the odometer: a strip of 0–9 is drawn over each digit and rolls to it; the digit itself
+       waits under the strip and takes over when it lands. Where a browser cannot keep the strip
+       out of the accessibility tree, nothing rolls at all */
+    @supports (content: 'x' / '') {
+      /* the strips are laid out ahead of time (invisible), so the arrival frame has no layout to do */
+      .dg::after {
+        content: '0\A 1\A 2\A 3\A 4\A 5\A 6\A 7\A 8\A 9' / ''; position: absolute; left: 0; top: 0;
+        white-space: pre; text-align: left; line-height: inherit; opacity: 0; pointer-events: none;
+      }
+      [data-roll] .dg { --at: calc(var(--row, 0) * 70ms + var(--k, 0) * 55ms + 180ms); animation: results-dg-clip 780ms linear var(--at) both; }
+      [data-roll] .dg::after { animation: results-dg-roll 780ms var(--ease-lock) var(--at) both, results-dg-strip 780ms linear var(--at) both; }
+      [data-roll] .dg__v { animation: results-dg-hide 780ms linear var(--at) both; }
+    }
+  }
+  @keyframes results-mark { from { transform: scaleX(0); } }
+  @keyframes results-scan { 0% { opacity: 1; transform: translateY(-100%); } 85% { opacity: 1; } 100% { opacity: 0; transform: translateY(0); } }
+  @keyframes results-dg-roll { from { transform: translateY(0); } to { transform: translateY(calc(var(--d) * -1lh)); } }
+  @keyframes results-dg-strip { from, 99.9% { opacity: 1; } to { opacity: 0; } }
+  @keyframes results-dg-hide { from, 99.9% { opacity: 0; } to { opacity: 1; } }
+  /* the window is the digit's own line, top to bottom only: Fraunces' figures differ in width */
+  @keyframes results-dg-clip { from, 99.9% { clip-path: inset(0 -0.6em); } to { clip-path: inset(-1em -1em); } }
+
+  /* narrower screens: the title, the answer and the method above the sheet */
+  @media (max-width: 1100px) {
+    .results__say { grid-column: 1 / -1; justify-content: start; }
+    .results__proof { max-width: 24ch; }
+    .totals { grid-column: 1 / -1; }
+  }
+  /* phones: one column of line items */
   @media (max-width: 640px) {
-    .tablist { scroll-snap-type: x mandatory; scrollbar-width: none; -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 2rem), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 2rem), transparent); }
-    .tablist::-webkit-scrollbar { display: none; }
-    [role='tab'] { scroll-snap-align: start; }
+    .totals { --lock-gap: 6px; }
+    .totals__cols { grid-template-columns: minmax(0, 1fr); }
+    .totals__col:first-child { padding-right: 0; }
+    .totals__col + .totals__col { padding-left: 0; border-left: 0; border-top: 1.5px dashed #c9d4de; margin-top: 0.6rem; }
+    .totals__row:last-child { border-bottom: 1px solid var(--paper-line); }
+    .totals__col:first-child .totals__row:last-child { border-bottom: 0; }
   }
 </style>
 
 <script>
-  // the scores count up from 0 when their tile comes into view (reference sites: 1400 ms, ease-out);
-  // the page holds the final value, so without JS or under reduced motion nothing changes
-  if (!matchMedia('(prefers-reduced-motion: reduce)').matches && 'IntersectionObserver' in window) {
-    document.querySelectorAll<HTMLElement>('.kpi__value[data-count]').forEach((el) => {
-      const final = el.dataset.count ?? el.textContent ?? '';
-      const to = parseFloat(final);
-      if (!Number.isFinite(to)) return;
-      const dp = (final.split('.')[1] ?? '').length;
-      const io = new IntersectionObserver(([e]) => {
-        if (!e.isIntersecting) return;
-        io.disconnect();
-        const t0 = performance.now();
-        const step = (t: number) => {
-          const p = Math.min((t - t0) / 1400, 1);
-          el.textContent = (to * (1 - Math.pow(1 - p, 3))).toFixed(dp);
-          if (p < 1) requestAnimationFrame(step); else el.textContent = final;
-        };
-        requestAnimationFrame(step);
-      }, { threshold: 0.35 });
-      io.observe(el);
+  import { onArrive, play } from './proof/arrive';
+  for (const section of document.querySelectorAll<HTMLElement>('.results[data-arrive]')) {
+    // everything starts in the frame the arrival starts (a part started later would first show its
+    // final state, then drop back to begin); the work is kept small: the units print a row at a time
+    onArrive(section, (el) => {
+      play(el);
+      el.dataset.roll = '';
     });
-  }
-
-  // Tabs: one shared state; arrows / Home / End move between tabs (WAI-ARIA tabs pattern).
-  for (const root of document.querySelectorAll<HTMLElement>('[data-tabs]')) {
-    const tabs = [...root.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
-    const panels = tabs.map((t) => document.getElementById(t.getAttribute('aria-controls')!)!);
-    const select = (index: number, focus = false) => {
-      tabs.forEach((t, i) => {
-        const on = i === index;
-        t.setAttribute('aria-selected', String(on));
-        t.tabIndex = on ? 0 : -1;
-        panels[i].hidden = !on;
-      });
-      // regrow the bars of the chart just shown
-      const chart = panels[index].querySelector('[data-bars]');
-      chart?.classList.remove('is-grown');
-      requestAnimationFrame(() => requestAnimationFrame(() => chart?.classList.add('is-grown')));
-      if (focus) tabs[index].focus();
-    };
-    tabs.forEach((tab, i) => {
-      tab.addEventListener('click', () => select(i));
-      tab.addEventListener('keydown', (e) => {
-        const last = tabs.length - 1;
-        const next = e.key === 'ArrowRight' ? (i === last ? 0 : i + 1) : e.key === 'ArrowLeft' ? (i === 0 ? last : i - 1)
-          : e.key === 'Home' ? 0 : e.key === 'End' ? last : -1;
-        if (next >= 0) { e.preventDefault(); select(next, true); }
-      });
-    });
-    // without JavaScript every panel shows and the tab row is hidden; with it, one at a time
-    root.classList.add('is-enhanced');
-    panels.forEach((p, i) => { p.hidden = i !== 0; });
   }
 </script>

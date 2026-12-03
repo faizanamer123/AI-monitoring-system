@@ -11,6 +11,8 @@
  *  - activities run in parallel with posture; `working` only while seated
  *    (office/activity.py), a phone in any posture
  *  - whoever is still in view when the recording stops gets no `left` row
+ *  - two people standing at the same time for a while can be in conversation
+ *    (office/talking.py never pairs anyone walking): one row each, "with P<n>"
  */
 import type { MonitorEvent } from './events';
 
@@ -31,6 +33,8 @@ function rng(seed: number) {
 
 export function sampleEvents(seed = 7): MonitorEvent[] {
   const rand = rng(seed);
+  // conversations draw from their own stream, so adding them left every other row unchanged
+  const talk = rng(seed + 101);
   const between = (a: number, b: number) => a + rand() * (b - a);
   const out: Omit<MonitorEvent, 'id'>[] = [];
 
@@ -42,6 +46,7 @@ export function sampleEvents(seed = 7): MonitorEvent[] {
     };
 
     const people = source === SOURCES[0] ? 7 : 5;
+    const stayers: { id: number; from: number }[] = [];
     let nextId = 1;
     for (let n = 0; n < people; n++) {
       const id = nextId;
@@ -103,6 +108,7 @@ export function sampleEvents(seed = 7): MonitorEvent[] {
         const w = between(3, 6);
         push(id, 'posture', 'walking', t, t + w);
         push(id, 'posture', 'standing', t + w, LENGTH);
+        stayers.push({ id, from: t + w });
         continue;
       }
       const w = between(4, 10);
@@ -110,6 +116,34 @@ export function sampleEvents(seed = 7): MonitorEvent[] {
       t = Math.min(t + w, LENGTH - 1);
       push(id, 'left', 'edge', t);
       push(id, 'change', 'exit', t);
+    }
+
+    // whoever wandered over to stand talking: with the seated person they stopped by
+    const busy = new Map<number, [number, number][]>();
+    for (const { id, from } of stayers) {
+      const seated = out.filter((e) => e.source === source && e.person !== id && e.kind === 'posture' && e.label === 'sitting' && e.end > from + 20);
+      const host = seated.sort((x, y) => (y.end - Math.max(y.start, from)) - (x.end - Math.max(x.start, from)))[0];
+      if (!host) continue;
+      const a = Math.max(host.start, from) + 2;
+      const b = Math.min(host.end, LENGTH);
+      push(id, 'conversation', `with P${host.person}`, a, b);
+      push(host.person, 'conversation', `with P${id}`, a, b);
+      for (const who of [id, host.person]) busy.set(who, [...(busy.get(who) ?? []), [a, b]]);
+    }
+    // conversations: standing stretches of two people that overlap long enough
+    const standing = out.filter((e) => e.source === source && e.kind === 'posture' && e.label === 'standing');
+    const free = (id: number, a: number, b: number) => !(busy.get(id) ?? []).some(([x, y]) => a < y && b > x);
+    for (let i = 0; i < standing.length; i++) {
+      for (let j = i + 1; j < standing.length; j++) {
+        const [p, q] = [standing[i], standing[j]];
+        if (p.person === q.person) continue;
+        const a = Math.max(p.start, q.start) + 1.5;
+        const b = Math.min(p.end, q.end) - 1;
+        if (b - a < 6 || talk() > 0.92 || !free(p.person, a, b) || !free(q.person, a, b)) continue;
+        push(p.person, 'conversation', `with P${q.person}`, a, b);
+        push(q.person, 'conversation', `with P${p.person}`, a, b);
+        for (const id of [p.person, q.person]) busy.set(id, [...(busy.get(id) ?? []), [a, b]]);
+      }
     }
   }
 

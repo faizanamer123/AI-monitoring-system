@@ -2,16 +2,19 @@
 /**
  * One tracked person drawn over a photo, inside an <svg> in image pixels (user, 2026-11-14:
  * "improve these boxes on images, not looking good"). A faint tinted box with a thin outline and
- * corner brackets, and the monitor's label as a dark chip: a dot and the person number in the
+ * corner brackets, and the monitor's label as a dark label: a dot and the person number in the
  * box colour, the rest in white. The label text is the monitor's own (`P3 sitting | working`).
  * `s` scales strokes and type to how large the picture is shown (1 = the hero, about 1:1).
- * `W` is the picture width: a chip that would run off the right edge lines up with the box's
+ * `W` is the picture width: a label that would run off the right edge lines up with the box's
  * right side instead; one that would leave the top goes inside the box.
+ * `part` draws only the box ("box") or only the label ("chip"); the default draws both.
+ * The label is a small-radius rectangle like every surface on the site (two radii: --r and pills
+ * for buttons only, jury 2026-12-02).
  */
-interface Props { x: number; y: number; w: number; h: number; label: string; tone: string; s?: number; W?: number; i?: number }
-const { x, y, w, h, label, tone, s = 1, W = 1536, i = 0 } = Astro.props;
+interface Props { x: number; y: number; w: number; h: number; label: string; tone: string; s?: number; W?: number; i?: number; part?: 'all' | 'box' | 'chip' }
+const { x, y, w, h, label, tone, s = 1, W = 1536, i = 0, part = 'all' } = Astro.props;
 
-// box colours from the monitor's posture palette; the light twin keeps the chip text ≥ 4.5:1 on ink
+// box colours from the monitor's posture palette; the light twin keeps the label text ≥ 4.5:1 on ink
 const TONE: Record<string, [string, string]> = {
   sitting: ['#3987e5', '#8cc1f5'],
   standing: ['#8b5cf6', '#c4b5fd'], /* violet: green read too light on the bright photos (user, 2026-11-14) */
@@ -31,7 +34,7 @@ const corners = [
   `M${x + L} ${y + h}H${x + r}q${-r} 0 ${-r} ${-r}V${y + h - L}`,
 ].join('');
 
-// the chip: Fira Code is monospaced (0.6 em a character), so its width is known
+// the label: Fira Code is monospaced (0.6 em a character), so its width is known
 const fs = 17 * s;
 const ch = 0.6 * fs;
 const padL = 30 * s, padR = 14 * s, gap = rest ? ch : 0;
@@ -44,15 +47,21 @@ if (cy < 4 * s) cy = y + 10 * s;
 const ty = cy + chH / 2 + fs * 0.35;
 ---
 <g class="hud-box" style={`--i:${i}`}>
-  <rect x={x} y={y} width={w} height={h} rx={r} fill={c} fill-opacity="0.1" stroke={c} stroke-opacity="0.6" stroke-width={1.6 * s} />
-  <path d={corners} fill="none" stroke={c} stroke-width={4.5 * s} stroke-linecap="round" stroke-linejoin="round" />
-  <g class="hud-chip">
-    <rect x={cx} y={cy} width={cw} height={chH} rx={chH / 2} fill="#0a1622" fill-opacity="0.84" stroke={c} stroke-opacity="0.9" stroke-width={1.4 * s} />
-    <circle cx={cx + 16 * s} cy={cy + chH / 2} r={4.5 * s} fill={c} stroke="none" />
-    <text x={cx + padL} y={ty} font-size={fs} class="hud-text" stroke="none">
-      <tspan fill={light} font-weight="700">{id}</tspan>{rest && <tspan fill="#e8f0f6" dx={gap}>{rest}</tspan>}
-    </text>
-  </g>
+  {part !== 'chip' && (
+    <>
+      <rect x={x} y={y} width={w} height={h} rx={r} fill={c} fill-opacity="0.1" stroke={c} stroke-opacity="0.6" stroke-width={1.6 * s} />
+      <path d={corners} fill="none" stroke={c} stroke-width={4.5 * s} stroke-linecap="round" stroke-linejoin="round" />
+    </>
+  )}
+  {part !== 'box' && (
+    <g class="hud-chip">
+      <rect x={cx} y={cy} width={cw} height={chH} rx={6 * s} fill="#0a1622" fill-opacity="0.86" stroke={c} stroke-opacity="0.9" stroke-width={1.4 * s} />
+      <circle cx={cx + 16 * s} cy={cy + chH / 2} r={4.5 * s} fill={c} stroke="none" />
+      <text x={cx + padL} y={ty} font-size={fs} class="hud-text" stroke="none">
+        <tspan fill={light} font-weight="700">{id}</tspan>{rest && <tspan fill="#e8f0f6" dx={gap}>{rest}</tspan>}
+      </text>
+    </g>
+  )}
 </g>
 
 <style>

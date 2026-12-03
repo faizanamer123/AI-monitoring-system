@@ -3,46 +3,36 @@
  * Every answer traces to the repository (meta/RESEARCH.md); measured numbers are drawn
  * from facts.ts, never typed here. Answers stay under 70 words.
  */
-import { BRANCH, DOORS, MM_OFFICE_HELD_OUT, SIT_STAND, SPEED, TUNING } from './facts';
+import { BRANCH, MEVA_NOW, SPEED, TUNING } from './facts';
 
 export interface QA { q: string; a: string }
 export type FaqPage =
   | 'home' | 'capabilities' | 'setup-check' | 'how-it-works' | 'results' | 'privacy' | 'about' | 'get-started';
 
-const f3 = (v: number) => v.toFixed(3);
-const tcn = SIT_STAND.rows[2];
-const rulesOnly = SIT_STAND.rows[0];
-const [enter, exit] = DOORS.rows;
+const two = (v: number) => v.toFixed(2);
+const calls = MEVA_NOW.calls;
 
 export const FAQS: Record<FaqPage, QA[]> = {
   home: [
     {
       q: 'Does it recognise who someone is?',
-      a: 'No. It never identifies anyone. Each person gets a number such as P3, only for that video. P3 is not a named employee. Someone out of sight for more than a few seconds, or who comes back somewhere else, gets a new number, so the log shows one person leaving and another arriving.',
+      a: 'Not in the room. There, each person is a number such as P3, for that video only, and P3 is not a name; someone gone for more than a few seconds gets a new one. The exception is the optional door check-in: it tries to recognise only people enrolled in it, logs anyone else as an unknown visitor, and keeps a picture of the whole view for each.',
+    },
+    {
+      q: 'What does the door check-in keep?',
+      a: 'It is optional and separate from the room monitor. For each person enrolled in it, it keeps their photos and face fingerprints in a folder outside the project, and logs their names and times. It reads every face the door camera sees large enough, and saves a picture of the whole view for each one it cannot match. The dashboard counts those pictures but never shows them.',
     },
     {
       q: 'How accurate is it?',
-      a: `Far from perfect. Scores run from 0 to 1, where 1 would mean every event found and nothing made up. On public test video, sitting down and standing up scored ${f3(rulesOnly.f1)} with the default rules, and ${f3(tcn.f1)} with the optional trained model, tested on recorded clips. Coming in and leaving scored ${f3(enter.edge)} and ${f3(exit.edge)} using the edge of the picture, and ${f3(enter.doors)} and ${f3(exit.doors)} with the doors marked. Not measured yet: how long people sit, stand or walk, and computer work.`,
-    },
-    {
-      q: 'Does it work with a live webcam?',
-      a: 'Yes. It can watch a webcam live and time events from the moment it starts. By default a live camera notes people appearing in the picture and leaving it, but not coming in or going out, until you mark the doors once and start it with them. The Get started page shows how. Run it with its window open and press q there to stop; stopping any other way loses the summary.',
-    },
-    {
-      q: 'Can it combine several cameras?',
-      a: 'No. Each camera or video is handled on its own. The dashboard can add cameras together or show them side by side, but it never matches a person from one camera to another. Early tuning runs counted an event when two of four cameras agreed, but the monitor itself does not combine cameras.',
+      a: `Far from perfect. On ${MEVA_NOW.clips} public test clips, on a scale where 1 means every event found and nothing made up, phone use scored ${two(MEVA_NOW.phone)} with the optional hand check, coming in and leaving ${two(MEVA_NOW.enterExit)}, and sitting down and standing up ${two(MEVA_NOW.sitStand)}. Calls are the weakest: ${calls.found} of ${calls.labelled} found, with ${calls.falseAlarms} false alarms. Not measured yet: how long people sit, stand or walk, and computer work.`,
     },
     {
       q: 'What hardware does it need?',
-      a: `No graphics card is needed. The slow part is finding people: on a laptop processor that took about 85 seconds per short, low-resolution test clip. With a graphics card in the cloud it handled about ${SPEED.officeT4.fps} pictures a second. Whether it keeps up with a live webcam has not been measured. The install steps are written for Apple Silicon Macs.`,
-    },
-    {
-      q: 'Where does the data go?',
-      a: 'Into files on your own computer: a database and two spreadsheet files, in a results folder next to the project unless you choose another. Together they hold every event and, once a run is stopped properly, a summary per person. The event log is never sent anywhere, and the dashboard reads the files on your machine. No video is kept unless you ask. It downloads the model that finds people once, if it is missing.',
+      a: `No graphics card is needed. The slow part is finding people: on a laptop processor that takes about ${(SPEED.laptopPose.ms / 1000).toFixed(1)} seconds per full-HD picture at the default setting. With a graphics card in the cloud it handled about ${SPEED.officeT4.fps} pictures a second, at an earlier, lighter setting. Whether it keeps up with a live webcam has not been measured. The install steps are written for Apple Silicon Macs.`,
     },
     {
       q: 'Can I use it commercially?',
-      a: 'Check each part first. MM-Office, the office recordings used to tune and test the rules, is licensed for non-commercial research use. The optional trained model learned from MEVA video, and the hand detector from three hand datasets, each under its own terms. The models that find people and objects, and the software they run on, have their own licences. The project itself states no licence yet, so ask its author before using it commercially.',
+      a: 'Check each part first. MM-Office, used to tune and test the rules, is licensed for non-commercial research use. The optional trained model learned from MEVA; the hand detector from EgoHands, COCO-Hand-S and HaGRID, each under its own terms. Ultralytics and its YOLO11 models, and the door check-in’s InsightFace face models, have their own licences. The project states no licence yet: ask its author.',
     },
   ],
 
@@ -107,7 +97,7 @@ export const FAQS: Record<FaqPage, QA[]> = {
     },
     {
       q: 'What is in events.db?',
-      a: 'One table, events, with session, source, person, kind, label, start, end and duration. Kinds are appeared, posture, activity, left and change; change rows are the moments sit down, stand up, enter and exit. events.csv holds the same rows, and summary.csv adds up seconds per person for each posture and activity.',
+      a: 'One table, events, with session, source, person, kind, label, start, end and duration. Kinds are appeared, posture, activity, conversation, left and change; change rows are the moments sit down, stand up, enter and exit, and conversation rows read "with P5". events.csv holds the same rows, and summary.csv adds up seconds per person for each posture and activity.',
     },
     {
       q: 'Why are new ids held back for 3 s?',
@@ -146,18 +136,18 @@ export const FAQS: Record<FaqPage, QA[]> = {
     },
     {
       q: 'How fast is it?',
-      a: `The pose model and tracker processed ${SPEED.officeT4.what}: about ${SPEED.officeT4.fps} fps. On a laptop CPU the pose model takes about 85 s per MM-Office clip. No live-webcam rate has been recorded; the monitor prints the frames per second for each video when it finishes.`,
+      a: `At the earlier 640 px setting the pose model and tracker processed ${SPEED.officeT4.what}: about ${SPEED.officeT4.fps} fps, and on a laptop CPU the pose model took about 85 s per MM-Office clip. At today's 960 px default it takes about ${SPEED.laptopPose.ms} ms per 1080p frame on a laptop CPU, against ${SPEED.laptopPose.ms640} ms at 640 px. No live-webcam rate has been recorded; the monitor prints the frames per second for each video when it finishes.`,
     },
   ],
 
   privacy: [
     {
       q: 'Does it store video or images?',
-      a: 'Not unless you ask. By default only event rows are written. --save-video keeps an annotated copy of each video, and --save-tracks keeps boxes and body keypoints per frame, never images.',
+      a: 'The room monitor, not unless you ask. By default it writes event rows and, while it runs, live/<name>.json with who is in view as body points (--no-live turns that off). --save-video keeps an annotated copy of each video, and --save-tracks keeps boxes and body keypoints per frame, never images. The door check-in, checkin.py, saves a whole camera frame for each unknown visitor in ../results/checkins/unknown/.',
     },
     {
       q: 'Can it tell who someone is?',
-      a: 'No. There is no face recognition and no re-identification. An id like P3 is a track number inside one video, and the same person gets a new id in another video or after a long gap.',
+      a: 'Not the room monitor: office_monitor.py has no face recognition, and nothing links a person across videos. An id like P3 is a track number inside one video, and the same person gets a new id in another video or after a long gap. The separate door check-in, checkin.py, does recognise faces, but only of people enrolled on purpose, whose photos and face fingerprints stay in ../faces/, outside the repository.',
     },
     {
       q: 'What does --blur-faces cover?',
@@ -165,7 +155,7 @@ export const FAQS: Record<FaqPage, QA[]> = {
     },
     {
       q: 'Who can open the dashboard?',
-      a: 'Only this machine, by default. serve_dashboard.py listens on 127.0.0.1 and opens events.db read-only. Passing --host 0.0.0.0 offers it to your network, so do that only on a network you trust. A CSV opened in the dashboard never leaves the browser.',
+      a: 'Only this machine, by default: serve_dashboard.py listens on 127.0.0.1 and opens events.db read-only. A video you process from it goes only to the monitor here, and its copy in ../results/uploads/ is deleted once processed, unless the server was started with --keep-uploads. --host 0.0.0.0 offers the events, who is in view and the door names to your network, so use it only on a network you trust; processing videos then stays off unless you add --allow-uploads. A CSV opened in the dashboard never leaves the browser.',
     },
     {
       q: 'How do I delete what it recorded?',
@@ -215,7 +205,19 @@ export const FAQS: Record<FaqPage, QA[]> = {
     },
     {
       q: 'Do I need a GPU?',
-      a: `No. The default --device auto picks a CUDA GPU or Apple's MPS when there is one, and the CPU otherwise. On a laptop CPU the pose model takes about 85 s per 320×240 MM-Office clip; the pose model and tracker managed about ${SPEED.officeT4.fps} fps on a Kaggle T4. For a long backlog of video, a GPU saves hours.`,
+      a: `No. The default --device auto picks a CUDA GPU or Apple's MPS when there is one, and the CPU otherwise. At the default 960 px the pose model takes about ${SPEED.laptopPose.ms} ms per 1080p frame on a laptop CPU (${SPEED.laptopPose.ms640} ms at the earlier 640 px). With the tracker it ran at about ${SPEED.officeT4.fps} fps on a Kaggle T4 GPU, at 640 px.`,
+    },
+    {
+      q: 'Does it work with a live webcam?',
+      a: 'Yes. It watches a webcam live and times events from the moment it starts. A live camera notes people appearing in the picture and leaving it, but logs no coming in or going out until you mark its doors with mark_zones.py and start it with --zones (stage 3). Run it with --show and press q in the window to stop; any other way loses summary.csv.',
+    },
+    {
+      q: 'Can it combine several cameras?',
+      a: 'No. Each camera or video is handled on its own. The dashboard can add cameras together or show them side by side, but it never matches a person from one camera to another. Early tuning runs counted an event when two of four cameras agreed, but the monitor itself does not combine cameras.',
+    },
+    {
+      q: 'Where does the data go?',
+      a: 'Into files on your computer: events.db, events.csv and summary.csv in ../results/runs/, plus live/<name>.json, who is in view right now, overwritten as it runs. No video is kept unless you ask. The event log is never sent anywhere, but Ultralytics, which runs the models, is set to send its own usage statistics, never images or events; yolo settings sync=False turns that off.',
     },
     {
       q: 'Where do the model files come from?',
@@ -228,5 +230,8 @@ export const FAQS: Record<FaqPage, QA[]> = {
   ],
 };
 
-/** The FAQ shown on /get-started/ (and in its FAQPage JSON-LD and llms-full.txt). */
-export const GET_STARTED_FAQ = [...FAQS['get-started'].slice(0, 4), ...FAQS['setup-check'].slice(0, 3)];
+/** The FAQ shown on /get-started/ (and in its FAQPage JSON-LD and llms-full.txt). "Who can open the
+ *  dashboard?" belongs here, with the flags, rather than on the plain-language landing page (R2-7).
+ *  The landing keeps the five questions a client asks first (2026-12-03, jury round 2); the
+ *  webcam, several-cameras and where-the-data-goes questions moved here, into the Get started group. */
+export const GET_STARTED_FAQ = [...FAQS['get-started'].slice(0, 7), ...FAQS['setup-check'].slice(0, 3), FAQS.privacy[3]];

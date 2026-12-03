@@ -1,204 +1,674 @@
 ---
 /**
- * Home signature: what it saw vs what it keeps, in plain words (the user asked for no
- * technical language on the home page). Left: what the camera sees, one photo card edge to edge
- * (a generated photo with the monitor's box drawn over it, or the desk motif). Right: the
- * morning as the printed list it keeps, then the same list drawn as a day. What is never kept
- * is the Privacy section's job (user, 2026-11-14: clean, minimal, attractive). Every value is
- * an example, labelled as one; the lines are the key rows events.db would hold for this morning.
+ * "What it keeps": the paper world's centrepiece (meta/COMPETITION.md, "Rows, not recordings").
+ * One person's morning: the camera frame (a generated photo with the monitor's box on the person)
+ * and, laid over its edge, the printed receipt of what was kept. Amber marks the four moments and
+ * nothing else. Nothing that carries data is tilted. Every value is an example and labelled as one
+ * (story/morning.ts). Few words (jury, 2026-12-03: at most 70 visible in this section).
+ *
+ * Two forms of one section:
+ *  - Until the seven time-lapse frames exist (meta/ASSETS.md, "The morning, as a time-lapse"): the
+ *    morning photo and the receipt, whose rows print one after another as it arrives.
+ *  - Once they do: a TIME-LAPSE scrubbed by scrolling (wide screens, motion allowed, JS). The frame
+ *    and the receipt pin while the morning plays from 08:58 to 10:13: each step crossfades to its
+ *    frame, the tracker glides onto P3 and its label changes to the monitor's words, the clock in
+ *    the frame's corner ticks to the row's time, and that receipt row types on under the log's
+ *    cursor. At the end the room is empty and dims; the rows stay lit: "The picture is gone. The
+ *    rows stay." Phones, reduced motion, no JS and full-page captures get the same section at rest:
+ *    one frame (P3 at work) and the full receipt, as short as without the time-lapse: the scroll room
+ *    the pinned block travels through is only in the page while a person scrolls to the morning
+ *    (never while it is on screen). On phones the frame locks on as it arrives, like every frame.
+ *    Performance (jury, 2026-12-03: frames dropped at 4x CPU): opacity and transforms only (the
+ *    frames crossfade on their own layers, the tracker moves by transform), no layout reads while
+ *    scrolling, frames at 960 px, the first and last loaded at once and the rest when the section
+ *    is near, each decoded before it is shown.
+ * In development, LAPSE_PREVIEW plays the time-lapse on the morning photo in place of missing
+ * frames, to check the mechanics before the frames exist (never in a build).
  */
+import { getImage } from 'astro:assets';
 import GlyphField from './GlyphField.astro';
-import { Image } from 'astro:assets';
-import HudBox from './HudBox.astro';
 import Logo from './Logo.astro';
-import Icon from './Icon.astro';
 import Motif from './Motif.astro';
-import { photo, SLOTS } from '../data/photos';
+import Shot from './story/Shot.astro';
+import { photo, SLOTS, type SlotName } from '../data/photos';
+import { MORNING, REST_SLOT, ROWS, START, tagSide, toneOf, type Box } from './story/morning';
 
-const shot = photo('computer-work');
-const slot = SLOTS['computer-work'];
-// the monitor-style box, placed on the person in the rendered photo (image pixels, 1536×1024)
-const BOX = { x: 540, y: 175, w: 605, h: 845, label: 'P3 sitting | working' };
+// the hero's own office: P3 at his desk ("one office", meta/ASSETS.md)
+const shot = photo('one-desk');
+const slot = SLOTS['one-desk'];
 
-// an example run that started at 08:57:00 on camera0, times in seconds from the start
-const RUN = { session: '20261113-085700', source: 'camera0', person: 3, startClock: [8, 57] as const };
-const clock = (t: number) => {
-  const m = RUN.startClock[0] * 60 + RUN.startClock[1] + Math.floor(t / 60);
-  return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
-};
+const two = (n: number) => String(n).padStart(2, '0');
+const hm = (t: number) => { const s = Math.floor(START + t); return `${two(Math.floor(s / 3600))}:${two(Math.floor((s % 3600) / 60))}`; };
+const sec = (t: number) => `:${two(Math.floor(START + t) % 60)}`;
+// minutes up to two hours, as a receipt prints them ("73 min")
+const length = (s: number) => (s < 90 ? `${Math.round(s)} s` : s < 7200 ? `${Math.round(s / 60)} min` : `${Math.floor(s / 3600)} h ${Math.round((s % 3600) / 60)} min`);
 
-// the same morning in plain words, in time order (enter = "appeared" + "enter" rows)
-const plain: [start: number, end: number | null, what: string][] = [
-  [71.6, null, 'Came in at the door'],
-  [121.3, null, 'Sat down'],
-  [121.3, 4512.4, 'Sitting'],
-  [140.5, 2938.2, 'Working at a computer'],
-  [2995.0, 3478.6, 'On a phone call'],
-  [3501.3, 4466.0, 'Working at a computer'],
-  [4512.4, null, 'Stood up'],
-  [4575.9, null, 'Left at the door'],
-];
-const length = (s: number) => (s < 90 ? `${Math.round(s)} s` : s < 3600 ? `${Math.round(s / 60)} min` : `${Math.floor(s / 3600)} h ${Math.round((s % 3600) / 60)} min`);
+const rows = ROWS;
+const WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
+const count = WORDS[rows.length] ?? String(rows.length);
 
+// ---------------------------------------------------------------- the time-lapse, once its frames exist
+// LAPSE_PREVIEW (development only): play the time-lapse on the morning photo where frames are missing
+const LAPSE_PREVIEW = false;
+const preview = import.meta.env.DEV && LAPSE_PREVIEW;
+const frameOf = (s: SlotName) => photo(s) ?? (preview ? photo('one-desk') : undefined);
+const FRAME_SLOTS = [...new Set(MORNING.map((b) => b.slot))];
+const lapse = FRAME_SLOTS.every((s) => frameOf(s));
+// the steps: consecutive rows with the same frame and time play as one step
+interface Step { slot: SlotName; time: string; rows: number[]; box: Box | null; label: string | null }
+const steps: Step[] = [];
+for (const b of MORNING) {
+  const prev = steps[steps.length - 1];
+  if (prev && prev.slot === b.slot && prev.time === b.time) { if (b.row !== null) prev.rows.push(b.row); continue; }
+  steps.push({ slot: b.slot, time: b.time, rows: b.row === null ? [] : [b.row], box: b.box, label: b.label });
+}
+const rest = steps.find((x) => x.slot === REST_SLOT && x.box) ?? steps[0];
+// one image per frame, 960 px wide (the frame shows at about 900)
+const frames = lapse ? await Promise.all(FRAME_SLOTS.map(async (s) => {
+  const img = await getImage({ src: frameOf(s)!, width: 960, format: 'webp', quality: 78 });
+  return { slot: s, src: img.src, w: Number(img.attributes.width), h: Number(img.attributes.height) };
+})) : [];
+const LABELS = [...new Set(steps.map((x) => x.label).filter((l): l is string => !!l))];
+const boxVars = (b: Box | null) => (b ? `--bx:${b.x};--by:${b.y};--bw:${b.w};--bh:${b.h}` : '--bx:0;--by:0;--bw:0;--bh:0');
+const BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+const data = steps.map((x) => ({ slot: x.slot, time: x.time, rows: x.rows, box: x.box, label: x.label, tone: x.label ? toneOf(x.label) : null }));
 ---
-<section class="section day" id="log" aria-labelledby="day-title" data-signature="morning" data-sx-surface="light">
-  <div class="section__bg" aria-hidden="true">
-    <GlyphField seed={1} count={6} />
-    <svg preserveAspectRatio="none">
-      <defs>
-        <pattern id="day-dots" width="6" height="6" patternUnits="userSpaceOnUse">
-          <circle cx="1" cy="1" r="0.8" fill="rgb(var(--primary-rgb) / 0.08)" />
-        </pattern>
-      </defs>
-      <rect width="100%" height="100%" fill="url(#day-dots)" />
-    </svg>
+<section class:list={['day', lapse && 'day--lapse']} id="log" aria-labelledby="day-title" data-signature="morning" data-world="paper" data-sx-surface="light" data-day
+  data-steps={lapse ? JSON.stringify(data) : undefined}>
+  <div class="day__bg" aria-hidden="true">
+    <GlyphField items={[
+      { kind: 'clock', x: 'calc(50% + min(38vw, 600px))', y: '13%', size: 190, minWidth: 1200 },
+      { kind: 'chair', x: 'calc(50% - min(44vw, 620px))', y: 'calc(100% - 66px)', size: 116, minWidth: 1200 },
+      { kind: 'ruler', x: 'calc(50% + min(36vw, 560px))', y: 'calc(100% - 66px)', size: 130, minWidth: 1200 },
+    ]} />
   </div>
-  <div class="container">
-    <div class="section-head reveal">
-      <h2 id="day-title">It writes down what happened, <span class="hl">not what it saw</span></h2>
-      <p class="lead">
-        The camera’s picture is looked at, then thrown away. All that is kept is a short list of what happened.
-        Here is one person’s morning at a desk.
-      </p>
-    </div>
 
-    <div class="flow">
-      <figure class="frame reveal">
-        <div class="frame__media">
-          {shot ? (
-            <>
-              <Image src={shot} alt={slot.alt} widths={[560, 840, 1200]} sizes="(max-width: 960px) 100vw, 470px" format="webp" quality={80} loading="lazy" />
-              <svg class="frame__hud" viewBox="0 0 1536 1024" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-                <HudBox {...BOX} tone="sitting" s={2.6} />
-              </svg>
-              <span class="photo-credit">Generated illustration</span>
-            </>
-          ) : (
-            <Motif name="desk" animate={false} crop />
-          )}
+  <div class="day__wrap" data-pin>
+    <h2 id="day-title" class="day__title">A whole morning, <em>in {count} lines.</em></h2>
+
+    {lapse ? (
+      <figure class="day__frame">
+        <figcaption class="day__cap"><span class="day__cam">camera0</span> Looked at, then thrown away.</figcaption>
+        <div class:list={['lapse', `tone-${toneOf(rest.label)}`]} role="img" aria-label={SLOTS[REST_SLOT].alt} data-frame style="--fx:0.46;--fy:0.62">
+          <div class="lapse__canvas">
+            {frames.map((f) => f.slot === REST_SLOT
+              ? <img class="lapse__img is-on" data-slot={f.slot} src={f.src} alt="" width={f.w} height={f.h} loading="eager" decoding="async" />
+              : <img class="lapse__img" data-slot={f.slot} src={BLANK} data-src={f.src} alt="" width={f.w} height={f.h} decoding="async" />)}
+            <i class="lapse__dim"></i>
+            <div class="lapse__track" aria-hidden="true" data-track style={boxVars(rest.box)}>
+              <i class="lapse__fill"></i>
+              <i class="lapse__e lapse__e--t"></i><i class="lapse__e lapse__e--r"></i><i class="lapse__e lapse__e--b"></i><i class="lapse__e lapse__e--l"></i>
+              <i class="lapse__c lapse__c--tl"></i><i class="lapse__c lapse__c--tr"></i><i class="lapse__c lapse__c--br"></i><i class="lapse__c lapse__c--bl"></i>
+            </div>
+            <div class="lapse__tags" aria-hidden="true" data-tags style={boxVars(rest.box)}>
+              {LABELS.map((l) => { const [id, ...more] = l.split(' '); return <span class:list={['lapse__tag', l === rest.label && 'is-on']} data-label={l} style={l === rest.label ? tagSide(rest.box) || undefined : undefined}><b>{id}</b>&nbsp;{more.join(' ')}</span>; })}
+            </div>
+          </div>
+          <p class="lapse__clock" aria-hidden="true"><span data-clock>{rest.time}</span></p>
+          <span class="lapse__finder" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+          <span class="photo-credit lapse__credit">Generated illustration</span>
         </div>
-        <figcaption class="frame__cap">
-          <span class="frame__title"><Icon name="frameOff" /> What the camera sees</span>
-          <span class="frame__gone">Looked at, then thrown away. Never saved.</span>
-        </figcaption>
+        <p class="day__gone" data-gone>The picture is gone. The rows stay.</p>
       </figure>
+    ) : (
+      <figure class="day__frame">
+        <figcaption class="day__cap"><span class="day__cam">camera0</span> Looked at, then thrown away.</figcaption>
+        {shot ? (
+          <Shot src={shot} alt={slot.alt} natural focus={[0.46, 0.62]} sizes="(max-width: 1099px) 100vw, 60vw"
+            locks={[{ x: 522, y: 357, w: 378, h: 652, label: 'P3 sitting | working', tone: 'sitting' }]} class="day__shot" />
+        ) : (
+          <div class="day__shot day__shot--drawn"><Motif name="desk" animate={false} crop /></div>
+        )}
+      </figure>
+    )}
 
-      <div class="flow__arrow" aria-hidden="true">
-        <span><Icon name="arrow" /></span>
-      </div>
-
-      <div class="log-wrap reveal" style="--i:1">
-      <div class="log">
-        <div class="log__head">
-          <span class="log__brand" aria-hidden="true"><Logo variant="mark" /></span>
-          <h3 id="log-title">What it keeps</h3>
-          <p class="log__run">Person P3 · a number, not a name</p>
-        </div>
-        <div class="log__scroll" tabindex="0" role="region" aria-labelledby="log-title">
-          <table class="rows" aria-labelledby="log-title">
+    <div class="slip" data-slip>
+      <span class="slip__lift" aria-hidden="true"></span>
+      <div class="slip__body">
+        <div class="slip__paper">
+          <header class="slip__head">
+            <span class="slip__mark" aria-hidden="true"><Logo variant="mark" /></span>
+            <p class="slip__brand" aria-hidden="true">Roomlog</p>
+            <p class="slip__meta"><span>Example</span><span>camera0</span></p>
+            <p class="slip__who">Person <b>P3</b></p>
+          </header>
+          <table class="slip__rows" aria-label="Example log of one morning">
             <thead>
-              <tr><th scope="col">Time</th><th scope="col">What happened</th><th scope="col" class="num">How long</th></tr>
+              <tr><th scope="col">Time</th><th scope="col">What happened</th><th scope="col" class="slip__len">How long</th></tr>
             </thead>
             <tbody>
-              {plain.map(([start, end, what], i) => (
-                <tr style={`--i:${i}`} class={end === null ? 'is-moment' : ''}>
-                  <td class="num-l">{end === null || clock(start) === clock(end) ? clock(start) : `${clock(start)}–${clock(end)}`}</td>
-                  <td>{what}</td>
-                  <td class="num">{end === null ? '–' : length(end - start)}</td>
+              {rows.map((r, i) => (
+                <tr class:list={['slip__row', r.moment && 'is-moment']} style={`--i:${i}`} data-row={lapse ? i : undefined}>
+                  <td class="slip__t">{hm(r.start)}<span class="slip__sec">{sec(r.start)}</span></td>
+                  <td class="slip__w">{r.moment && <i class:list={['slip__glyph', `m-${r.moment}`]} aria-hidden="true"></i>}{r.what}</td>
+                  <td class:list={['slip__len', r.end === undefined && 'is-moment']}>{r.end !== undefined && length(r.end - r.start)}</td>
                 </tr>
               ))}
             </tbody>
           </table>
+          {lapse && <i class="slip__cursor" aria-hidden="true" data-cursor><i class="slip__cur slip__cur--top"><b></b><b></b></i><i class="slip__cur slip__cur--bot"><b></b><b></b></i></i>}
+          <p class="slip__foot">Saved on your computer.</p>
         </div>
-        <p class="log__note">An example morning. Saved on your computer as a simple table that opens in a spreadsheet.</p>
-
-      </div>
       </div>
     </div>
-
   </div>
+  {lapse && <div class="day__run" aria-hidden="true"></div>}
 </section>
 
+<script>
+  import { tagSide } from './story/morning';
+  // ---------------------------------------------------------------- the receipt prints as it arrives
+  // (the section without the time-lapse, and the time-lapse at rest on phones): rows that have not
+  // printed wait a little low in lighter ink (always readable), then settle one after another.
+  // Off under reduced motion and without JS.
+  const day = document.querySelector<HTMLElement>('[data-day]');
+  const slip = day?.querySelector<HTMLElement>('[data-slip]');
+  const motion = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const printOnArrival = () => {
+    if (!day || !slip || !motion || !('IntersectionObserver' in window) || slip.getBoundingClientRect().top <= innerHeight * 0.85) return;
+    day.classList.add('is-pending');
+    const io = new IntersectionObserver(([e]) => {
+      if (!e.isIntersecting) return;
+      io.disconnect();
+      day.classList.remove('is-pending');
+      day.classList.add('is-printing');
+      // printed: the receipt is as it stands at rest; its layers go
+      setTimeout(() => day.classList.remove('is-printing'), 1800);
+    }, { threshold: 0.3 });
+    io.observe(slip);
+  };
+
+  // ---------------------------------------------------------------- the time-lapse
+  type Tone = 'walking' | 'sitting' | 'standing';
+  type Step = { slot: string; time: string; rows: number[]; box: { x: number; y: number; w: number; h: number } | null; label: string | null; tone: Tone | null };
+  // scroll per step (px), and how far before the pin the morning starts to play (share of the screen)
+  const STEP = 120, LEAD = 0.34;
+  const wideEnough = matchMedia('(min-width: 1100px) and (min-height: 680px)');
+
+  if (day && day.dataset.steps && motion && wideEnough.matches) {
+    const steps: Step[] = JSON.parse(day.dataset.steps);
+    const wrap = day.querySelector<HTMLElement>('[data-pin]')!;
+    const frame = day.querySelector<HTMLElement>('[data-frame]')!;
+    const imgs = new Map([...frame.querySelectorAll<HTMLImageElement>('img[data-slot]')].map((i) => [i.dataset.slot!, i]));
+    const track = frame.querySelector<HTMLElement>('[data-track]')!;
+    const tagsBox = frame.querySelector<HTMLElement>('[data-tags]')!;
+    const tags = [...tagsBox.querySelectorAll<HTMLElement>('[data-label]')];
+    const clockEl = frame.querySelector<HTMLElement>('[data-clock]')!;
+    const rowEls = [...day.querySelectorAll<HTMLElement>('[data-row]')];
+    const cursor = day.querySelector<HTMLElement>('[data-cursor]')!;
+    const last = steps.length - 1;
+
+    // ---- frames: the first and last at once, the rest when the section is near; each decoded before use
+    const ready = new Map<string, Promise<unknown>>();
+    const load = (slot: string) => {
+      if (ready.has(slot)) return ready.get(slot)!;
+      const img = imgs.get(slot);
+      if (!img) return Promise.resolve();
+      if (img.dataset.src) { img.src = img.dataset.src; delete img.dataset.src; }
+      const p = img.decode().catch(() => {});
+      ready.set(slot, p);
+      return p;
+    };
+    load(steps[0].slot); load(steps[last].slot); load(steps.find((s) => imgs.get(s.slot)?.classList.contains('is-on'))?.slot ?? steps[0].slot);
+    new IntersectionObserver(([e], io) => { if (!e.isIntersecting) return; io.disconnect(); steps.forEach((s) => load(s.slot)); }, { rootMargin: '150% 0px' }).observe(day);
+
+    // ---- geometry, measured once (and again on resize): never read while scrolling
+    let s0 = 0, near0 = 0, near1 = 0, roomTop = 0, vh = innerHeight, rowTop: number[] = [], rowH: number[] = [];
+    const measure = () => {
+      vh = innerHeight;
+      const header = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--header-h')) || 76;
+      day.classList.add('is-measuring');
+      const wrapTop = wrap.getBoundingClientRect().top + scrollY;
+      const wrapH = wrap.offsetHeight;
+      day.classList.remove('is-measuring');
+      roomTop = wrapTop + wrapH;
+      // pin under the header, or higher when the frame and receipt are taller than the room left
+      const pinTop = Math.min(header + 12, vh - wrapH - 12);
+      const pinStart = wrapTop - pinTop;
+      s0 = pinStart - vh * LEAD;
+      const playEnd = s0 + last * STEP;
+      day.style.setProperty('--pin-top', `${Math.round(pinTop)}px`);
+      day.style.setProperty('--pin', `${Math.max(0, Math.round(playEnd - pinStart + STEP * 0.25))}px`);
+      near0 = s0 - vh * 1.6; near1 = playEnd + vh * 1.6;
+      const paper = cursor.offsetParent as HTMLElement;
+      rowTop = rowEls.map((r) => { let y = 0, n: HTMLElement | null = r; while (n && n !== paper) { y += n.offsetTop; n = n.offsetParent as HTMLElement | null; } return y; });
+      rowH = rowEls.map((r) => r.offsetHeight);
+    };
+
+    // ---- a step: classes and custom properties only (-1: the section at rest, as it stands without motion)
+    const restIndex = Math.max(0, steps.findIndex((s) => imgs.get(s.slot)?.classList.contains('is-on') && s.box));
+    let shown = -2, clockFrom = '', clockRaf = 0;
+    const secs = (t: string) => { const [h, m, s] = t.split(':').map(Number); return h * 3600 + m * 60 + s; };
+    const hms = (n: number) => [Math.floor(n / 3600), Math.floor((n % 3600) / 60), Math.floor(n % 60)].map((v) => String(v).padStart(2, '0')).join(':');
+    const tick = (to: string) => {
+      cancelAnimationFrame(clockRaf);
+      const a = secs(clockFrom || to), b = secs(to), t0 = performance.now();
+      clockFrom = to;
+      const step = (t: number) => {
+        const k = Math.min(1, (t - t0) / 420);
+        clockEl.textContent = hms(a + (b - a) * (1 - Math.pow(1 - k, 3)));
+        if (k < 1) clockRaf = requestAnimationFrame(step);
+      };
+      clockRaf = requestAnimationFrame(step);
+    };
+    const boxStyle = (b: Step['box']) => (b ? `--bx:${b.x};--by:${b.y};--bw:${b.w};--bh:${b.h}` : '');
+    const show = (k: number) => {
+      if (k === shown) return;
+      shown = k;
+      const atRest = k < 0;
+      const st = steps[atRest ? restIndex : k];
+      day.classList.toggle('is-scrub-on', !atRest);
+      day.classList.toggle('is-end', !atRest && !st.box);
+      // the frame: crossfade once its picture is decoded
+      const p = ready.get(st.slot) ?? load(st.slot);
+      p.then(() => { if (shown === k) imgs.forEach((img, slot) => img.classList.toggle('is-on', slot === st.slot)); });
+      // the tracker glides onto P3 in that frame, in the colour of the posture, with the monitor's words
+      if (st.box) {
+        track.setAttribute('style', boxStyle(st.box));
+        tagsBox.setAttribute('style', boxStyle(st.box));
+        if (!frame.classList.contains(`tone-${st.tone}`)) {
+          frame.classList.remove('tone-walking', 'tone-sitting', 'tone-standing');
+          frame.classList.add(`tone-${st.tone}`);
+        }
+      }
+      tags.forEach((t) => {
+        const on = t.dataset.label === st.label;
+        // the words take their side (morning.ts tagSide) as they come on, never while they fade out
+        if (on && !t.classList.contains('is-on')) t.setAttribute('style', tagSide(st.box));
+        t.classList.toggle('is-on', on);
+      });
+      if (atRest) { cancelAnimationFrame(clockRaf); clockFrom = st.time; clockEl.textContent = st.time; } else tick(st.time);
+      // the receipt: every row up to this step is printed; the newest under the log's cursor
+      const printed = new Set(steps.slice(0, k + 1).flatMap((s) => s.rows));
+      rowEls.forEach((r, i) => r.classList.toggle('is-typed', atRest || printed.has(i)));
+      if (!atRest && st.rows.length) {
+        const a = st.rows[0], b = st.rows[st.rows.length - 1];
+        cursor.style.setProperty('--y1', `${rowTop[a]}px`);
+        cursor.style.setProperty('--y2', `${rowTop[b] + rowH[b]}px`);
+      }
+      day.classList.toggle('has-cursor', !atRest && st.rows.length > 0);
+    };
+
+    // ---- the room the pinned block travels through (--pin, after it): in the page only while a person
+    // scrolls down to the morning or past it, so a capture of the page (from the top, or after a scripted
+    // scroll) shows the section at rest and short. It is added, and given back far above, only while it
+    // lies wholly under the screen: nothing on screen ever moves. A person is a wheel, a key, a pointer
+    // or a touch; a key or a pointer adds it at once, so a link's jump lands where it should
+    let room = false, armed = false, lastY = scrollY, playing = true;
+    const below = () => scrollY + vh < roomTop - 40;
+    const setRoom = (on: boolean) => {
+      if (room === on) return;
+      room = on;
+      day.classList.toggle('has-room', on);
+      // the sections under this one have moved: story parts that keep their geometry measure again
+      dispatchEvent(new CustomEvent('story:reflow'));
+    };
+    // a wheel or a scroll gives or takes the room in a task of its own, off the frame that scrolls (at 4x
+    // CPU the first wheel and the room together ran 61-78 ms); it still happens only while the room
+    // lies wholly under the screen, checked again when it runs
+    let later = 0;
+    const roomLater = (on: boolean) => {
+      if (later) return;
+      const go = () => { later = 0; if (playing && room !== on && (!on || armed) && below()) setRoom(on); };
+      later = typeof requestIdleCallback === 'function' ? requestIdleCallback(go, { timeout: 250 }) : window.setTimeout(go, 50);
+    };
+    const person = (down: boolean, wheel = false) => {
+      armed = true;
+      if (!(playing && !room && down && below())) return;
+      if (wheel) roomLater(true); else setRoom(true);
+    };
+    addEventListener('wheel', (e) => person(e.deltaY > 0, true), { passive: true });
+    addEventListener('keydown', () => person(true));
+    addEventListener('pointerdown', () => person(true));
+    addEventListener('touchstart', () => person(true), { passive: true });
+
+    // ---- scrolling: one number (scrollY) against the measured geometry
+    let queued = false;
+    const onScroll = () => {
+      if (queued || !playing) return;
+      queued = true;
+      requestAnimationFrame(() => {
+        queued = false;
+        const y = scrollY, up = y < lastY;
+        lastY = y;
+        if (room && up && y < near0 && below()) roomLater(false);
+        else if (!room && armed && !up && below()) roomLater(true);
+        // without its room, or far from the section, it rests complete (as in a capture); near it, the morning plays
+        if (!room || y < near0 || y > near1) { show(-1); return; }
+        show(Math.max(0, Math.min(last, Math.floor((y - s0) / STEP))));
+      });
+    };
+    const again = () => { if (!playing) return; measure(); shown = -2; onScroll(); };
+
+    day.classList.add('is-scrub');
+    measure();
+    addEventListener('scroll', onScroll, { passive: true });
+    let rq = 0;
+    let lastW = innerWidth, lastH = innerHeight;
+    addEventListener('resize', () => {
+      if (innerWidth === lastW && innerHeight === lastH) return;
+      lastW = innerWidth; lastH = innerHeight;
+      cancelAnimationFrame(rq); rq = requestAnimationFrame(again);
+    });
+    document.fonts?.ready.then(again);
+    // a window made narrow (or short) gets the section at rest, and the morning back when it widens
+    wideEnough.addEventListener('change', () => {
+      playing = wideEnough.matches;
+      day.classList.toggle('is-scrub', playing);
+      if (!playing) { show(-1); setRoom(false); day.classList.remove('is-scrub-on', 'is-end', 'has-cursor'); } else again();
+    });
+    onScroll();
+  } else {
+    printOnArrival();
+    // the time-lapse at rest (phones, short windows): the camera locks on as the frame comes 30 % into
+    // view, once; a frame already on screen at load is simply on
+    const frame = day?.querySelector<HTMLElement>('[data-frame]');
+    if (frame && motion && 'IntersectionObserver' in window && frame.getBoundingClientRect().top > innerHeight * 0.8) {
+      frame.classList.add('is-waiting');
+      const io = new IntersectionObserver(([e]) => {
+        if (!e.isIntersecting) return;
+        io.disconnect();
+        frame.classList.replace('is-waiting', 'is-locked');
+      }, { threshold: 0.3 });
+      io.observe(frame);
+    }
+  }
+</script>
+
 <style>
-  .flow { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1.1fr); gap: 1.25rem; align-items: center; }
-
-  /* what the camera sees: one card, the photo at its own shape with the monitor's box on the
-     person, two chips and the illustration note in a short dark foot */
-  .frame { align-self: center; margin: 0; overflow: hidden; border-radius: var(--radius-xl); background: linear-gradient(160deg, var(--ink), var(--ink-2)); box-shadow: var(--shadow-lift); }
-  .frame__media { position: relative; aspect-ratio: 3 / 2; background: #0e182b; overflow: hidden; }
-  .frame__media :global(img) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-  .frame__media :global(svg.motif) { width: 100%; height: 100%; }
-  .frame__hud { position: absolute; inset: 0; width: 100%; height: 100%; }
-  .frame__cap { display: grid; gap: 0.2rem; padding: 1rem 1.2rem 1.1rem; }
-  .frame__title { display: inline-flex; align-items: center; gap: 0.45rem; font-weight: 700; color: #fff; }
-  .frame__title :global(svg) { width: 17px; height: 17px; color: var(--ink-accent); }
-  .frame__gone { font-size: 0.9375rem; color: var(--on-ink-2); }
-
-  /* the join between the two cards (reference sites' before/after seam): dashed where the picture
-     is dropped, solid where the list goes on, an amber disc and a dark label in the middle */
-  .flow__arrow { position: relative; display: grid; justify-items: center; align-content: center; width: 5.5rem; }
-  .flow__arrow::before {
-    content: ''; position: absolute; left: -1.25rem; right: -1.25rem; top: 50%; height: 3px; margin-top: -1.9rem; z-index: -1;
-    background: linear-gradient(90deg, transparent 50%, var(--ink-accent) 50%), repeating-linear-gradient(90deg, rgb(var(--primary-rgb) / 0.35) 0 8px, transparent 8px 15px);
+  /* ---------------------------------------------------------------- the paper world */
+  .day {
+    --ink-text: #0f1f2b;
+    position: relative; isolation: isolate; overflow: clip;
+    padding-block: var(--section-y-xl) calc(var(--section-y-xl) * 0.8);
+    background: var(--paper); color: var(--ink-text);
   }
-  .flow__arrow span {
-    display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; background: var(--primary); color: #fff;
-    box-shadow: 0 0 0 6px rgb(var(--primary-rgb) / 0.12);
-  }
-  .flow__arrow span :global(svg) { width: 22px; height: 22px; stroke-width: 2.2; }
-  @media (prefers-reduced-motion: no-preference) {
-    :global(.js-fade) .flow__arrow span { transform: scale(0.6); opacity: 0; transition: transform 600ms var(--ease) 350ms, opacity 400ms ease 350ms; }
-    :global(.js-fade) .flow:has(.log-wrap:global(.is-in)) .flow__arrow span { transform: none; opacity: 1; }
+  .day__bg { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
+  /* hairline column rules, as on a printed page */
+  .day__bg::before {
+    content: ''; position: absolute; inset: 0;
+    background: linear-gradient(90deg, var(--paper-line) 1px, transparent 1px) center top / calc(min(100%, var(--container-wide)) / 4) 100% repeat-x;
+    -webkit-mask-image: linear-gradient(180deg, transparent, #000 18%, #000 82%, transparent);
+    mask-image: linear-gradient(180deg, transparent, #000 18%, #000 82%, transparent);
+    opacity: 0.55;
   }
 
-  /* what it keeps: a printed receipt (white paper, torn edges, printed rows), set against the dark
-     camera card: the picture goes in, a paper list comes out (user, 2026-11-14: unique visuals) */
-  .log-wrap { min-width: 0; align-self: start; filter: drop-shadow(0 22px 30px rgb(var(--ink-rgb) / 0.18)) drop-shadow(0 2px 3px rgb(var(--ink-rgb) / 0.08)); }
-  .log {
-    --tear: 9px;
-    display: grid; gap: 0.9rem; min-width: 0; padding: calc(var(--tear) + 1.1rem) clamp(1.1rem, 0.9rem + 1vw, 1.6rem) calc(var(--tear) + 1rem);
-    background: #fff; color: var(--text);
-    -webkit-mask: conic-gradient(from 135deg at top, #0000, #000 1deg 89deg, #0000 90deg) top / 16px var(--tear) repeat-x,
+  .day__wrap {
+    --gap: clamp(1rem, 0.4rem + 1.6vw, 1.75rem);
+    position: relative; width: min(100% - 2 * var(--gutter), var(--container-wide)); margin-inline: auto;
+    display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: var(--gap);
+  }
+
+  /* a compact page (jury, 2026-12-03: a long page with quiet stretches): the title and the receipt
+     share the top, the frame hangs under the title with the receipt laid over its right edge */
+  .day__title {
+    grid-column: 1 / span 7; grid-row: 1; align-self: start; margin: 0; max-width: 6.4em; /* the longest line, "A whole morning," */
+    font-family: var(--font-display); font-weight: 400; font-optical-sizing: auto;
+    font-size: var(--fs-h1); line-height: 0.92; letter-spacing: -0.04em; color: var(--ink-text);
+  }
+  .day__title em { font-style: italic; font-weight: 380; letter-spacing: -0.035em; }
+
+  /* ---------------------------------------------------------------- the frame (the camera world, on paper) */
+  .day__frame { grid-column: 1 / span 8; grid-row: 2; margin: clamp(1.5rem, 1rem + 1.5vw, 2.5rem) 0 0; position: relative; z-index: 1; }
+  .day__frame :global(.day__shot) {
+    aspect-ratio: 16 / 9;
+    box-shadow: 0 40px 80px -40px rgb(5 9 15 / 0.45), 0 18px 32px -18px rgb(5 9 15 / 0.35);
+  }
+  .day__shot--drawn { overflow: hidden; background: var(--ink); border-radius: var(--r); }
+  .day__cap { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.35rem 0.75rem; margin: 0 0 0.9rem; font-size: var(--fs-small); color: #3c5265; }
+  .day__cam {
+    font: 500 var(--fs-label) / 1 var(--font-mono); letter-spacing: 0.08em; text-transform: uppercase; color: #566a7c;
+    padding-right: 0.75rem; border-right: 1px solid #c9d3dc;
+  }
+
+  /* ---------------------------------------------------------------- the time-lapse frame: one fixed camera */
+  .lapse {
+    --ar: 1.5; --c: #3987e5; --l: #8cc1f5; --lapse-gap: 0;
+    position: relative; aspect-ratio: 16 / 9; overflow: hidden; container-type: size; isolation: isolate; border-radius: var(--r);
+    background: #0b1d2e; box-shadow: 0 40px 80px -40px rgb(5 9 15 / 0.45), 0 18px 32px -18px rgb(5 9 15 / 0.35);
+  }
+  .lapse.tone-walking { --c: #d95926; --l: #ff9a70; }
+  .lapse.tone-standing { --c: #8b5cf6; --l: #c4b5fd; }
+  /* the picture covers the frame; boxes are placed in the picture's own pixels (1536 x 1024) */
+  .lapse__canvas {
+    --cw: max(100cqw, calc(100cqh * var(--ar)));
+    --ch: max(100cqh, calc(100cqw / var(--ar)));
+    position: absolute; width: var(--cw); height: var(--ch);
+    left: clamp(calc(100cqw - var(--cw)), calc(50cqw - var(--fx) * var(--cw)), 0px);
+    top: clamp(calc(100cqh - var(--ch)), calc(50cqh - var(--fy) * var(--ch)), 0px);
+  }
+  /* a step is a crossfade (opacity): the two frames of a step get their layers while it runs, and not
+     before (seven frames held as layers all the time cost more at 4x CPU than they saved) */
+  .lapse__img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; }
+  .lapse__img.is-on { opacity: 1; }
+  .lapse__dim { position: absolute; inset: 0; z-index: 1; background: rgb(5 9 15 / 0.58); opacity: 0; pointer-events: none; }
+
+  /* the tracker, drawn like the hero's (HudBox) and every frame's on the page (story/Shot.astro): a faint
+     tinted box with a thin outline and rounded corner brackets (4.5 wide, arms of 26, radius 10, in
+     image pixels). Its parts are placed by transforms alone, from the box in the picture's own pixels
+     (--u is one of them on screen), so a step only changes four numbers and the parts glide on the
+     compositor: the tint is the canvas scaled down to the box, each outline edge a 1 px line scaled
+     along its length, each bracket moved to its corner. The brackets sit --gap image pixels out (0,
+     unless the frame waits to lock on; its own name, as --gap is the page grid's) */
+  .lapse__track {
+    --u: calc(var(--cw) / 1536);
+    --x: calc(var(--bx) * var(--u)); --y: calc(var(--by) * var(--u));
+    --x2: calc((var(--bx) + var(--bw)) * var(--u)); --y2: calc((var(--by) + var(--bh)) * var(--u));
+    --g: calc(var(--lapse-gap) * var(--u));
+    --arm: calc(26 * var(--u)); --stroke: max(2px, calc(4.5 * var(--u))); --rad: calc(10 * var(--u));
+    position: absolute; inset: 0; z-index: 2; pointer-events: none;
+  }
+  .lapse__track > i { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+  .lapse__fill { width: 100%; height: 100%; background: color-mix(in srgb, var(--c) 10%, transparent); transform: translate(var(--x), var(--y)) scale(calc(var(--bw) / 1536), calc(var(--bh) / 1024)); }
+  .lapse__e { background: color-mix(in srgb, var(--c) 60%, transparent); }
+  .lapse__e--t, .lapse__e--b { width: 100%; height: 1px; }
+  .lapse__e--l, .lapse__e--r { width: 1px; height: 100%; }
+  .lapse__e--t { transform: translate(var(--x), var(--y)) scaleX(calc(var(--bw) / 1536)); }
+  .lapse__e--b { transform: translate(var(--x), calc(var(--y2) - 1px)) scaleX(calc(var(--bw) / 1536)); }
+  .lapse__e--l { transform: translate(var(--x), var(--y)) scaleY(calc(var(--bh) / 1024)); }
+  .lapse__e--r { transform: translate(calc(var(--x2) - 1px), var(--y)) scaleY(calc(var(--bh) / 1024)); }
+  .lapse__c { width: var(--arm); height: var(--arm); border: 0 solid var(--c); }
+  .lapse__c--tl { border-width: var(--stroke) 0 0 var(--stroke); border-top-left-radius: var(--rad); transform: translate(calc(var(--x) - var(--g)), calc(var(--y) - var(--g))); }
+  .lapse__c--tr { border-width: var(--stroke) var(--stroke) 0 0; border-top-right-radius: var(--rad); transform: translate(calc(var(--x2) - var(--arm) + var(--g)), calc(var(--y) - var(--g))); }
+  .lapse__c--br { border-width: 0 var(--stroke) var(--stroke) 0; border-bottom-right-radius: var(--rad); transform: translate(calc(var(--x2) - var(--arm) + var(--g)), calc(var(--y2) - var(--arm) + var(--g))); }
+  .lapse__c--bl { border-width: 0 0 var(--stroke) var(--stroke); border-bottom-left-radius: var(--rad); transform: translate(calc(var(--x) - var(--g)), calc(var(--y2) - var(--arm) + var(--g))); }
+  /* the label rides on the box's top-left corner; the step's own words show, the others wait hidden */
+  .lapse__tags {
+    position: absolute; left: 0; top: 0; z-index: 3; pointer-events: none;
+    transform: translate(calc(var(--bx) / 1536 * var(--cw)), calc(var(--by) / 1024 * var(--ch) - 30px));
+  }
+  .lapse__tag {
+    position: absolute; left: 0; top: 0; display: block; height: 24px; padding: 0 0.55rem 0 1.3rem; line-height: 24px; white-space: nowrap;
+    border-radius: var(--r); background: rgb(5 9 15 / 0.86); color: #e8f0f6; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 85%, transparent);
+    font-family: var(--font-mono); font-size: var(--fs-label); font-weight: 500;
+    opacity: 0; visibility: hidden;
+  }
+  .lapse__tag.is-on { opacity: 1; visibility: visible; }
+  /* a box at the right of the picture hangs its words from its top-right corner instead (--side and
+     --rx, set with the words: morning.ts tagSide); the snap-on scales from the corner they hang from */
+  .lapse__tag {
+    --ax: calc(var(--side, 0) * var(--rx, 0) / 1536 * var(--cw));
+    transform-origin: var(--ax) 50%;
+    transform: translateX(calc(var(--ax) - var(--side, 0) * 100%));
+  }
+  .lapse__tag::before { content: ''; position: absolute; left: 0.5rem; top: 50%; width: 7px; height: 7px; margin-top: -3.5px; border-radius: 50%; background: var(--c); }
+  .lapse__tag b { font-weight: 650; color: var(--l); }
+  /* the camera's own furniture: the clock, the viewfinder, the credit */
+  /* the clock counts on every frame of a step: contained, so each new second is laid out and painted
+     inside its own box and nowhere else */
+  .lapse__clock {
+    position: absolute; z-index: 3; left: 1.75rem; top: 1.1rem; margin: 0; padding: 0.2rem 0.45rem; border-radius: var(--r); contain: layout paint;
+    background: rgb(5 9 15 / 0.62); color: #e8f0f6; font: 500 var(--fs-label) / 1.3 var(--font-mono); letter-spacing: 0.06em; font-variant-numeric: tabular-nums;
+  }
+  .lapse__finder { position: absolute; inset: 10px; z-index: 3; pointer-events: none; }
+  .lapse__finder i { position: absolute; width: 16px; height: 16px; border: 0 solid rgb(232 240 246 / 0.7); }
+  .lapse__finder i:nth-child(1) { left: 0; top: 0; border-width: 1.5px 0 0 1.5px; }
+  .lapse__finder i:nth-child(2) { right: 0; top: 0; border-width: 1.5px 1.5px 0 0; }
+  .lapse__finder i:nth-child(3) { right: 0; bottom: 0; border-width: 0 1.5px 1.5px 0; }
+  .lapse__finder i:nth-child(4) { left: 0; bottom: 0; border-width: 0 0 1.5px 1.5px; }
+  .lapse__credit { z-index: 4; right: 1.85rem; bottom: 0.45rem; white-space: nowrap; background: rgb(5 9 15 / 0.58); color: rgb(255 255 255 / 0.88); }
+  /* the end of the morning: said only once the room is empty (at rest it waits unseen, taking its line) */
+  .day__gone { display: none; margin: 0.6rem 0 0; font-size: var(--fs-small); line-height: 1.4; color: #3c5265; visibility: hidden; opacity: 0; }
+  .day:global(.has-room) .day__gone { display: block; }
+
+  /* ---------------------------------------------------------------- the receipt: a real paper strip */
+  .slip { grid-column: 8 / span 5; grid-row: 1 / span 2; align-self: start; justify-self: end; position: relative; z-index: 2; width: min(100%, 30rem); }
+  /* the paper's shadow is its own layer under it, painted once: a drop-shadow filter on the paper had to
+     be run again on every frame of the printing (jury, 2026-12-03: frames over 33 ms while scrolling) */
+  .slip__body { position: relative; }
+  .slip__body::before {
+    content: ''; position: absolute; inset: 8px 0; z-index: -1; border-radius: 2px; pointer-events: none;
+    box-shadow: 0 26px 30px rgb(10 22 34 / 0.16), 0 3px 4px rgb(10 22 34 / 0.1);
+  }
+  /* the lifted bottom corners: two soft shadows under the paper; the paper itself stays straight */
+  .slip__lift { position: absolute; inset: auto 6% -4px; height: 40px; z-index: -1; }
+  .slip__lift::before, .slip__lift::after {
+    content: ''; position: absolute; bottom: 10px; width: 46%; height: 22px; border-radius: 50%;
+    background: rgb(10 22 34 / 0.34); filter: blur(12px);
+  }
+  .slip__lift::before { left: 0; transform: rotate(-3.5deg); }
+  .slip__lift::after { right: 0; transform: rotate(3.5deg); }
+  .slip__paper {
+    --tear: 8px;
+    position: relative; display: grid; gap: 1.1rem;
+    padding: calc(var(--tear) + clamp(1.25rem, 1rem + 1vw, 1.75rem)) clamp(1.1rem, 0.8rem + 1.2vw, 1.75rem) calc(var(--tear) + 1.35rem);
+    /* a little fibre (about 3 %), the curve of the roll at the edges, the white of thermal paper */
+    background:
+      url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='f'><feTurbulence type='fractalNoise' baseFrequency='0.9 0.3' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.04 0 0 0 0 0.09 0 0 0 0 0.13 0 0 0 0.5 0'/></filter><rect width='100%' height='100%' filter='url(%23f)' opacity='0.06'/></svg>"),
+      linear-gradient(90deg, rgb(10 22 34 / 0.035), transparent 7%, transparent 93%, rgb(10 22 34 / 0.045)),
+      linear-gradient(180deg, #ffffff 0%, #fdfdfc 55%, #f6f8f9 100%);
+    -webkit-mask: conic-gradient(from 135deg at top, #0000, #000 1deg 89deg, #0000 90deg) top / 14px var(--tear) repeat-x,
       linear-gradient(#000 0 0) center / 100% calc(100% - 2 * var(--tear)) no-repeat,
-      conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / 16px var(--tear) repeat-x;
-    mask: conic-gradient(from 135deg at top, #0000, #000 1deg 89deg, #0000 90deg) top / 16px var(--tear) repeat-x,
+      conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / 14px var(--tear) repeat-x;
+    mask: conic-gradient(from 135deg at top, #0000, #000 1deg 89deg, #0000 90deg) top / 14px var(--tear) repeat-x,
       linear-gradient(#000 0 0) center / 100% calc(100% - 2 * var(--tear)) no-repeat,
-      conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / 16px var(--tear) repeat-x;
+      conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / 14px var(--tear) repeat-x;
   }
-  .log__head { display: grid; justify-items: center; gap: 0.25rem; text-align: center; padding-bottom: 0.9rem; border-bottom: 2px dashed #c9d4de; }
-  .log__brand { color: var(--ink); }
-  .log__brand :global(.mark) { width: 28px; height: 28px; --mark-accent: var(--accent); }
-  .log__head h3 { font-family: var(--font-display); font-size: 1.375rem; font-weight: 600; color: var(--text); }
-  .log__run { font-family: var(--font-mono); font-size: 0.75rem; letter-spacing: 0.02em; color: var(--muted); }
-  .log__scroll { overflow-x: auto; }
-  .log__scroll:focus-visible { outline-offset: 2px; }
-  .rows { width: 100%; border-collapse: collapse; font-size: 0.9375rem; }
-  .rows th, .rows td { padding: 0.42rem 0.4rem; text-align: left; }
-  .rows td.num-l { white-space: nowrap; font-family: var(--font-mono); font-size: 0.8438rem; color: var(--text-2); }
-  .rows tr.is-moment td:nth-child(2) { color: var(--accent); font-weight: 700; }
-  .rows tr.is-moment td:nth-child(2)::before { content: '▸ '; color: var(--amber); }
-  .rows th { font-family: var(--font-mono); font-size: 0.75rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); padding-block: 0 0.5rem; border-bottom: 1px solid #dfe6ec; }
-  .rows td { color: var(--text); border-bottom: 1px dotted #d3dce4; }
-  .rows tbody tr:last-child td { border-bottom: 0; }
-  .rows .num { text-align: right; white-space: nowrap; }
-  .rows td.num { font-family: var(--font-mono); font-size: 0.8438rem; color: var(--text-2); }
-  .rows .swatch { width: 9px; height: 9px; border-radius: 2px; margin-right: 0.5rem; vertical-align: 0; }
-  .rows .swatch:not([class*='c-']) { display: none; }
-  .kind { display: inline-block; min-width: 4.6rem; color: var(--on-ink-2); }
-  .k-change .kind, .k-change td:nth-child(2) { color: #fbbf24; }
-  .k-appeared .kind, .k-left .kind { color: var(--ink-accent); }
-  .log__note { font-size: 0.8125rem; color: var(--muted); }
+  .slip__head { display: grid; justify-items: center; gap: 0.3rem; padding-bottom: 1.1rem; border-bottom: 1.5px dashed #c5d0da; text-align: center; }
+  .slip__mark { color: var(--ink); line-height: 0; }
+  .slip__mark :global(.mark) { width: 26px; height: 26px; --mark-accent: #b45309; }
+  .slip__brand { font: 600 var(--fs-label) / 1 var(--font-mono); letter-spacing: 0.32em; text-transform: uppercase; color: var(--ink-text); margin-top: 0.2rem; }
+  .slip__meta, .slip__who { font: 400 var(--fs-label) / 1.4 var(--font-mono); letter-spacing: 0.04em; color: #566a7c; }
+  .slip__meta { display: flex; gap: 0.6rem; text-transform: uppercase; letter-spacing: 0.1em; }
+  .slip__meta span + span::before { content: '·'; margin-right: 0.6rem; }
+  .slip__who b { font-weight: 700; color: var(--ink-text); }
+
+  .slip__rows { width: 100%; border-collapse: collapse; font-family: var(--font-mono); font-size: var(--fs-mono); line-height: 1.6; font-variant-numeric: tabular-nums; }
+  .slip__rows th { padding: 0 0.35rem 0.55rem; font: 500 var(--fs-label) / 1 var(--font-mono); letter-spacing: 0.08em; text-transform: uppercase; color: #566a7c; text-align: left; }
+  .slip__rows td { padding: 0.3rem 0.3rem; border-top: 1px dotted #ccd6df; color: var(--ink-text); vertical-align: baseline; }
+  .slip__rows .slip__len { text-align: right; white-space: nowrap; }
+  /* a moment has no length: a dash on paper, "a moment" for a screen reader */
+  .slip__len.is-moment::before { content: '–' / 'a moment'; }
+  .slip__t, td.slip__len { color: #3c5265 !important; }
+  .slip__t { white-space: nowrap; width: 1%; padding-right: 0.75rem !important; }
+  /* a moment: an amber mark and a faint amber line under the words; the words stay ink. With the
+     time-lapse the tint sits on the cells, so it types on with them */
+  .slip__row.is-moment { background: rgb(245 158 11 / 0.08); }
+  .day--lapse .slip__row.is-moment { background: none; }
+  .day--lapse .slip__row.is-moment td { background: rgb(245 158 11 / 0.08); }
+  .slip__row.is-moment .slip__w { font-weight: 600; }
+  .slip__glyph { display: inline-block; width: 0.62em; height: 0.62em; margin-right: 0.55em; vertical-align: 0.02em; background: #f59e0b; }
+  .m-enter { clip-path: polygon(0 0, 100% 50%, 0 100%); }
+  .m-exit { clip-path: polygon(100% 0, 0 50%, 100% 100%); }
+  .m-sit-down { clip-path: polygon(0 0, 100% 0, 50% 100%); }
+  .m-stand-up { clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+  .slip__foot { padding-top: 1rem; border-top: 1.5px dashed #c5d0da; font: 400 var(--fs-label) / 1.5 var(--font-mono); color: #566a7c; text-align: center; text-wrap: balance; }
+  /* the log's cursor: tracker brackets round the row being written (time-lapse only). Its top and
+     bottom pairs travel on their own (transform only), so it can hold one row or two */
+  .slip__cursor { position: absolute; left: clamp(0.7rem, 0.4rem + 1.2vw, 1.35rem); right: clamp(0.7rem, 0.4rem + 1.2vw, 1.35rem); top: 0; height: 0; pointer-events: none; opacity: 0; }
+  .slip__cur { position: absolute; left: -4px; right: -4px; top: 0; height: 10px; }
+  .slip__cur--top { transform: translateY(calc(var(--y1, 0px) - 3px)); }
+  .slip__cur--bot { transform: translateY(calc(var(--y2, 0px) - 7px)); }
+  .slip__cur b { position: absolute; top: 0; width: 12px; height: 10px; border: 0 solid #0f1f2b; }
+  .slip__cur--top b:nth-child(1) { left: 0; border-width: 1.5px 0 0 1.5px; }
+  .slip__cur--top b:nth-child(2) { right: 0; border-width: 1.5px 1.5px 0 0; }
+  .slip__cur--bot b:nth-child(1) { left: 0; border-width: 0 0 1.5px 1.5px; }
+  .slip__cur--bot b:nth-child(2) { right: 0; border-width: 0 1.5px 1.5px 0; }
+
+  /* ---------------------------------------------------------------- printing on arrival (motion allowed, JS)
+     A row that has not printed waits a little low in lighter ink (always readable); each prints in
+     four short steps, one after another, while the paper feeds a few pixels. Transforms and opacity
+     only, so the printing runs off the main thread (an animated colour made a 50 ms task at 4x CPU);
+     the paper is its own layer from the moment it waits, not built when the printing starts */
   @media (prefers-reduced-motion: no-preference) {
-    :global(.js-fade) .log-wrap:not(.is-in) .rows tbody tr { opacity: 0; transform: translateY(6px); }
-    .rows tbody tr { transition: opacity 420ms ease, transform 520ms var(--ease-out-expo); transition-delay: calc(250ms + var(--i) * 70ms); }
+    .day:global(.is-pending) .slip__row td { translate: 0 6px; opacity: 0.72; }
+    .day:global(.is-pending) .slip__glyph { scale: 0.35; }
+    .day:global(:is(.is-pending, .is-printing)) .slip__paper { will-change: transform; }
+    .day:global(.is-printing) .slip__row td { animation: slip-print 160ms steps(4, end) both; animation-delay: calc(140ms + var(--i) * 160ms); }
+    .day:global(.is-printing) .slip__glyph { animation: slip-stamp 320ms cubic-bezier(0.34, 1.56, 0.64, 1) both; animation-delay: calc(220ms + var(--i) * 160ms); }
+    .day:global(.is-printing) .slip__paper { animation: slip-feed 1420ms steps(9, end) both; }
+  }
+  /* the time-lapse at rest with motion (phones): the camera locks on as the frame arrives, once, like
+     every frame on the page (story/Shot.astro): the picture settles from 1.04, the brackets close in,
+     then the label snaps on. A frame that waits is complete, only a touch larger and a little open */
+  @media (prefers-reduced-motion: no-preference) {
+    .lapse:global(.is-waiting) { --lapse-gap: 40; }
+    .lapse:global(.is-waiting) .lapse__img { scale: 1.04; }
+    .lapse:global(.is-waiting) .lapse__tag { translate: -10px 0; scale: 0.88; }
+    .lapse:global(.is-locked) .lapse__img { transition: scale 700ms var(--ease-lock); }
+    .lapse:global(.is-locked) .lapse__c { transition: transform 850ms var(--ease-lock) 120ms; }
+    .lapse:global(.is-locked) .lapse__tag { transition: translate 260ms cubic-bezier(0.34, 1.56, 0.64, 1) 620ms, scale 260ms cubic-bezier(0.34, 1.56, 0.64, 1) 620ms; }
+  }
+  @keyframes slip-print { from { translate: 0 6px; opacity: 0.72; } to { translate: 0 0; opacity: 1; } }
+  @keyframes slip-stamp { from { scale: 0.35; } to { scale: 1; } }
+  @keyframes slip-feed { from { translate: 0 -9px; } to { translate: 0 0; } }
+
+  /* ---------------------------------------------------------------- the time-lapse, played (wide screens, motion, JS)
+     The frame and the receipt pin under the header while the page scrolls past the space kept under
+     them (--pin); the script turns the scroll into steps. Everything below moves by opacity or
+     transform, on its own layer. */
+  .day:global(.has-room) .day__wrap { position: sticky; top: var(--pin-top, 88px); }
+  .day:global(.is-measuring) .day__wrap { position: relative; top: 0; }
+  /* the length of the morning: the room the pinned block travels through (a sticky box needs it inside
+     its parent, after it). Only while a person is scrolling to the morning (has-room, see the script):
+     otherwise the section keeps its height at rest */
+  .day__run { display: none; }
+  .day:global(.has-room) .day__run { display: block; height: var(--pin, 0px); }
+  @media (prefers-reduced-motion: no-preference) {
+    .day:global(.is-scrub) .lapse__img { transition: opacity 560ms ease; }
+    .day:global(.is-scrub) .lapse__track > i { will-change: transform; transition: transform 640ms var(--ease-lock); }
+    .day:global(.is-scrub) .lapse__tags { will-change: transform; transition: transform 640ms var(--ease-lock), opacity 300ms ease; }
+    .day:global(.is-scrub) .lapse__tag { transition: opacity 160ms ease, visibility 0s linear 160ms; }
+    .day:global(.is-scrub) .lapse__tag.is-on { transition: opacity 200ms ease 360ms, visibility 0s linear 360ms; }
+    .day:global(.is-scrub) .lapse__dim { will-change: opacity; transition: opacity 700ms ease; }
+    .day:global(.is-scrub) .lapse__track { transition: opacity 400ms ease; }
+    .day:global(.is-scrub) .day__gone { transition: opacity 500ms ease 300ms, visibility 0s linear 300ms; }
+    .day:global(.is-scrub) .slip__cursor { transition: opacity 200ms ease; }
+    .day:global(.is-scrub) .slip__cur { will-change: transform; transition: transform 420ms var(--ease-lock); }
+    .day:global(.is-scrub) .slip__row td { transition: clip-path 380ms steps(16, end); }
+    .day:global(.is-scrub) .slip__row td:nth-child(2) { transition-delay: 90ms; }
+    .day:global(.is-scrub) .slip__row td:nth-child(3) { transition-delay: 200ms; }
+  }
+  /* playing: rows not yet written are not on the paper; a written row types on, left to right */
+  .day:global(.is-scrub-on) .slip__row:not(:global(.is-typed)) td { clip-path: inset(0 100% 0 0); }
+  .day:global(.is-scrub-on) .slip__row:global(.is-typed) td { clip-path: inset(0 0 0 0); }
+  .day:global(.is-scrub-on.has-cursor) .slip__cursor { opacity: 1; }
+  /* the end: the room is empty and dims, the tracker leaves, the rows stay lit */
+  .day:global(.is-end) .lapse__dim { opacity: 1; }
+  .day:global(.is-end) :is(.lapse__track, .lapse__tags) { opacity: 0; }
+  .day:global(.is-end) .day__gone { visibility: visible; opacity: 1; transition-delay: 300ms, 0s; }
+
+  /* the time-lapse: the frame keeps its own column, one gap clear of the receipt, which would otherwise
+     lie over the picture's right edge, where P3 walks in and out (64 px of it at 1280). The frame's
+     area is 8 columns (c) and 7 gaps (g); the receipt is min(5c + 4g, 30rem) at the right of 12, so the
+     frame ends at 12c + 10g minus that: 7 columns where the receipt fills its 5, more where it is capped */
+  @media (min-width: 1100px) {
+    .day--lapse .day__frame { width: min(100%, max(87.5% - var(--gap) / 8, 150% - var(--gap) / 2 - 30rem)); }
   }
 
-
-  @media (max-width: 960px) {
-    .flow { grid-template-columns: minmax(0, 1fr); }
-    .flow__arrow { grid-auto-flow: column; align-items: center; justify-content: center; gap: 0.75rem; width: auto; padding-block: 0.5rem; }
-    .flow__arrow::before { left: 50%; right: auto; top: -1.25rem; bottom: -1.25rem; width: 3px; height: auto; margin: 0 0 0 -1.5px;
-      background: linear-gradient(180deg, transparent 50%, var(--ink-accent) 50%), repeating-linear-gradient(180deg, rgb(var(--primary-rgb) / 0.35) 0 8px, transparent 8px 15px); }
-    .flow__arrow span { rotate: 90deg; }
+  /* ---------------------------------------------------------------- smaller screens */
+  @media (max-width: 1099px) {
+    .day__title { grid-column: 1 / -1; }
+    .day__frame { grid-column: 1 / -1; grid-row: auto; }
+    .slip { grid-column: 3 / -1; grid-row: auto; margin-top: -4.5rem; width: min(100%, 28rem); }
+    .day__gone { display: none; }
+  }
+  @media (max-width: 640px) {
+    .slip { grid-column: 1 / -1; margin-top: -2rem; justify-self: center; width: calc(100% - 0.75rem); }
+    .slip__paper { padding-inline: 0.85rem; }
+    .slip__rows td { padding-inline: 0.15rem; }
+    .slip__t { padding-right: 0.45rem !important; }
+    .slip__sec { display: none; }
+    .day__cam { flex-basis: 100%; border: 0; padding: 0; }
   }
 </style>
