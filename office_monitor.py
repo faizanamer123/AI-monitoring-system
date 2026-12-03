@@ -4,6 +4,8 @@ Office activity monitor: track every person, label their posture, log a timeline
     python office_monitor.py                                # webcam
     python office_monitor.py --video clip.mp4 --show        # a file, with a live window
     python office_monitor.py --video folder/ --save-video   # every video in a folder
+    python office_monitor.py --video clip.mp4 --pace        # at the video's own speed, so the
+                                                            # dashboard shows it like a live camera
     python office_monitor.py --camera 0 --blur-faces --show
 
     python office_monitor.py --video list.txt --save-tracks tracks/   # cache model output
@@ -13,6 +15,9 @@ Writes to --out (default ../results/runs/, beside the repository):
     events.db / events.csv   every event: appeared, posture segments, left
     summary.csv              seconds per person per posture
     <name>.mp4               annotated video, ONLY with --save-video
+    live/<name>.json         who is in view right now, rewritten a few times a second while
+                             running, for the dashboard's live view (positions and labels,
+                             never a frame; --no-live turns it off)
 
 --save-tracks stores what the pose model and tracker saw, per video. --tracks then
 re-runs only the rules from that cache: seconds instead of hours, so a rule can be
@@ -31,11 +36,13 @@ from pathlib import Path
 
 import cv2
 
-from office.activity import ACTIVITIES, WITH_HANDS, WORKING, ActivityTracker, things_in_use
+from office.activity import (ACTIVITIES, ON_CALL, USING_PHONE, WITH_HANDS, WORKING, ActivityTracker,
+                             things_in_use)
 from office.cache import TrackWriter, cached_frame_size, read_tracks
 from office.events import EventLog, EventStore, PostureChanges, summarise
 from office.hands import DEFAULT_WEIGHTS as HAND_WEIGHTS
 from office.hands import HandFinder
+from office.live import LiveState
 from office.objects import DEFAULT_WEIGHTS as OBJECT_WEIGHTS
 from office.objects import ObjectDetector
 from office.perception import (DEFAULT_WEIGHTS, L_EAR, NOSE, R_EAR, SKELETON, TRACKERS,
@@ -43,7 +50,7 @@ from office.perception import (DEFAULT_WEIGHTS, L_EAR, NOSE, R_EAR, SKELETON, TR
 from office.posture import POSTURES, SITTING, STANDING, UNKNOWN, WALKING, PostureTracker
 from office.skeleton import SkeletonEvents
 from office.stitch import IdStitcher, touches_edge
-from office.talking import ConversationLog, ConversationTracker
+from office.talking import ConversationLog, ConversationTracker, groups
 from office.zones import at_door, doors_for, load_zones
 
 VIDEO_SUFFIXES = {".mp4", ".avi", ".mov", ".mkv"}
@@ -58,8 +65,59 @@ POINT_CONF = 0.5
 # a phone glimpsed for a moment is not phone use. On MEVA with the hand detector, phone
 # precision / recall was 0.59 / 0.47 at 1 s, 0.70 / 0.38 at 2 s and 0.79 / 0.27 at 3 s.
 ACTIVITY_MIN_S = 2.0
+# a sit down / stand up stays on show in the live view this long
+MOMENT_S = 4.0
 COLORS = {SITTING: (255, 160, 0), STANDING: (0, 200, 0), WALKING: (0, 140, 255),
           UNKNOWN: (160, 160, 160)}
+# --features: what a run looks for. Who is in view and their posture are always on: every
+# other feature builds on them. Each of these can be left out; a feature left out is not
+# written, and a model nothing chosen needs is not run (no computer, phone or call: no object
+# model; no phone or call: no hand model).
+FEATURES = ("moments", "enter_exit", "computer", "phone", "calls", "conversations")
+ACTIVITY_FEATURE = {WORKING: "computer", USING_PHONE: "phone", ON_CALL: "calls"}
+
+
+def features_arg(text):
+    chosen = {f.strip() for f in text.split(",") if f.strip()} - {"posture"}
+    unknown = chosen - set(FEATURES)
+    if unknown:
+        raise argparse.ArgumentTypeError(
+            f"unknown feature {', '.join(sorted(unknown))}; choose from {', '.join(FEATURES)} "
+            "(posture is always on)")
+    return frozenset(chosen)
+
+
+def keep_event(event, features):
+    """Is this event one of the features the run was asked for? features=None: all of them."""
+    if features is None:
+        return True
+    if event.kind == "change" and event.label in ("sit down", "stand up"):
+        return "moments" in features
+    if event.kind == "change" and event.label in ("enter", "exit"):
+        return "enter_exit" in features
+    if event.kind == "activity":
+        return ACTIVITY_FEATURE.get(event.label) in features
+    if event.kind == "conversation":
+        return "conversations" in features
+    return True
+
+
+class FeatureFilter:
+    """The event store, writing only the features the run was asked for (--features)."""
+
+    def __init__(self, store, features):
+        self.store, self.features = store, features
+
+    def write(self, events):
+        self.store.write([e for e in events if keep_event(e, self.features)])
+
+    def __getattr__(self, name):
+        return getattr(self.store, name)
+
+
+def open_store(out, features):
+    store = EventStore(out)
+    return store if features is None else FeatureFilter(store, features)
 
 
 def frame_size(text):
@@ -89,6 +147,13 @@ def parse_args():
     parser.add_argument("--blur-faces", action="store_true")
     parser.add_argument("--show-all-objects", action="store_true",
                         help="draw every object the model reports, not only those behind an activity")
+    parser.add_argument("--no-live", dest="live", action="store_false",
+                        help="do not write live/<name>.json, the dashboard's view of who is in "
+                             "view right now")
+    parser.add_argument("--pace", action="store_true",
+                        help="with --video: never run ahead of the video's own clock, so the "
+                             "dashboard shows it like a live camera (a slower computer simply "
+                             "falls behind)")
     parser.add_argument("--objects", default="frame", choices=["off", "frame", "person"],
                         help="object detection for activities: whole frame (720p+ cameras), "
                              "per-person crops (low-resolution cameras), or off")
@@ -117,7 +182,18 @@ def parse_args():
                         help="trained model file: use it, not the posture rule, for sit down / stand up")
     parser.add_argument("--frame-size", type=frame_size, default=None, metavar="WxH",
                         help="with --tracks: frame size, for caches that did not record it")
+    parser.add_argument("--features", type=features_arg, default=None, metavar="LIST",
+                        help="look only for these, comma-separated: " + ", ".join(FEATURES)
+                             + " (who is in view and their posture are always on). Default: all. "
+                             "The object model runs only for computer, phone or calls")
     args = parser.parse_args()
+    if args.features is not None:
+        if not args.features & {"computer", "phone", "calls"}:
+            args.objects = "off"
+        if not args.features & {"phone", "calls"}:
+            args.hands = False
+        if "enter_exit" not in args.features:
+            args.enter_exit = "off"
     if args.every < 1:
         parser.error("--every must be at least 1")
     if args.tracks and (args.video or args.save_video or args.show or args.save_tracks):
@@ -206,12 +282,18 @@ def run_source(source, name, args, store, out):
     rules = Rules(name, store, args.confirm_s, args.stitch_gap, size if use_edges else None, doors,
                   doors_for(args.zones, name, size, "seats"),
                   SkeletonEvents(args.skeleton_model) if args.skeleton_model else None, live,
-                  hands=hands is not None)
+                  hands=hands is not None, features=args.features)
     cache = (TrackWriter(Path(args.save_tracks) / f"{name}.npz", fps, size)
              if args.save_tracks else None)
     writer = None
+    # the present tense for the dashboard: the event log only gains a row when a stretch ends
+    frames = cap.get(cv2.CAP_PROP_FRAME_COUNT) if not live else 0
+    view = (LiveState(out, name, store.session, live, duration=frames / fps if frames > 0 else None)
+            if getattr(args, "live", True) else None)
+    pace = getattr(args, "pace", False) and not live
     started = time.perf_counter()
     frame_no = processed = 0
+    t = None
 
     try:
         while True:
@@ -223,6 +305,11 @@ def run_source(source, name, args, store, out):
                 continue
             # video time for files (reproducible), wall time for a live camera
             t = time.perf_counter() - started if live else (frame_no - 1) / fps
+            if pace:
+                # play the video at its own speed: wait until its clock has caught up
+                ahead = t - (time.perf_counter() - started)
+                if ahead > 0:
+                    time.sleep(ahead)
 
             raw = tracker.update(frame, dedupe=False)
             things = objects.update(frame, drop_nested(raw), t) if objects else []
@@ -233,6 +320,9 @@ def run_source(source, name, args, store, out):
             people, labels, _ = rules.step(t, raw, things)
             activities = rules.activity_log.steady(t)   # shown only once it would be logged
             processed += 1
+            if view is not None and view.tick():
+                view.write(t, rules.now(t, people), (frame.shape[1], frame.shape[0]),
+                           groups(rules.talking), things)
 
             if args.save_video or args.show:
                 flashing = {i: name for i, (name, when) in rules.recent.items() if t - when <= 2.5}
@@ -250,6 +340,8 @@ def run_source(source, name, args, store, out):
                     if cv2.waitKey(1) & 0xFF in (ord("q"), 27):
                         break
     finally:
+        if view is not None:
+            view.stop(t)
         cap.release()
         if writer is not None:
             writer.release()
@@ -276,7 +368,7 @@ class Rules:
     the result the live system produces."""
 
     def __init__(self, name, store, confirm_s=0.0, stitch_gap_s=0.0, frame_size=None, doors=None,
-                 seats=None, skeleton=None, announce=False, hands=False):
+                 seats=None, skeleton=None, announce=False, hands=False, features=None):
         self.postures = PostureTracker()
         self.activities = ActivityTracker(hand_mode=WITH_HANDS if hands else None)
         self.changes = PostureChanges()
@@ -304,6 +396,7 @@ class Rules:
         self.talk_log = ConversationLog(name)
         self.talk_events = []
         self.store = store
+        self.features = features        # None: everything (see --features)
 
     def partners(self):
         """{id: ids they are in conversation with} right now."""
@@ -312,6 +405,40 @@ class Rules:
             out.setdefault(a, set()).add(b)
             out.setdefault(b, set()).add(a)
         return out
+
+    def now(self, t, people):
+        """The people in view at t as the timeline sees them, for the live view: posture
+        held through a short blind spot, an activity only once it has lasted long enough to
+        be written, who they are in conversation with, and a sit down / stand up from the
+        last few seconds. Ids not yet confirmed are listed and marked, so the view can show
+        someone arriving without counting a chair that is about to be dropped."""
+        partners = self.partners()
+        rows = []
+        for person in people:
+            track = self.log.tracks.get(person.track_id)
+            if track is None:
+                continue
+            doing = self.activity_log.tracks.get(person.track_id)
+            busy = (doing is not None and doing["label"] != UNKNOWN
+                    and t - doing["since"] >= ACTIVITY_MIN_S
+                    and (self.features is None or ACTIVITY_FEATURE.get(doing["label"]) in self.features))
+            moment = self.recent.get(person.track_id)
+            if self.features is not None and "moments" not in self.features:
+                moment = None
+            rows.append({
+                "id": person.track_id,
+                "confirmed": bool(track["confirmed"]),
+                "posture": None if track["label"] == UNKNOWN else track["label"],
+                "posture_s": round(t - track["since"], 1),
+                "in_view_s": round(t - track["first_seen"], 1),
+                "activity": doing["label"] if busy else None,
+                "activity_s": round(t - doing["since"], 1) if busy else None,
+                "with": sorted(partners.get(person.track_id, ())),
+                "moment": moment[0] if moment and t - moment[1] <= MOMENT_S else None,
+                "box": person.box,
+                "points": person.keypoints,
+            })
+        return rows
 
     def step(self, t, raw_people, things=()):
         people = [p for p in drop_nested(raw_people)
@@ -347,12 +474,14 @@ class Rules:
         self.log.update(t, labels, onsets, edges)
         self.store.write(self.log.events[written:])
         # nobody talks and works at once: a conversation replaces working. Someone at a computer
-        # must turn to the other person to be in one (see ConversationTracker).
-        self.talking = self.conversations.update(
-            t, people, labels, {i for i, what in doing.items() if what == WORKING})
-        for i in self.conversations.occupied():
-            if doing.get(i) == WORKING:
-                doing[i] = UNKNOWN
+        # must turn to the other person to be in one (see ConversationTracker). A run asked not
+        # to look for conversations (--features) looks for none, and working stays working.
+        if self.features is None or "conversations" in self.features:
+            self.talking = self.conversations.update(
+                t, people, labels, {i for i, what in doing.items() if what == WORKING})
+            for i in self.conversations.occupied():
+                if doing.get(i) == WORKING:
+                    doing[i] = UNKNOWN
         self.store.write(self.activity_log.update(t, doing))
         closed = self.talk_log.update(t, self.talking)
         self.talk_events += closed
@@ -382,7 +511,7 @@ def replay_source(path, store, args):
     seats = doors_for(args.zones, path.stem, known, "seats") if known else None
     skeleton = SkeletonEvents(args.skeleton_model) if args.skeleton_model else None
     rules = Rules(path.stem, store, args.confirm_s, args.stitch_gap, size, doors, seats, skeleton,
-                  hands=args.hands)
+                  hands=args.hands, features=getattr(args, "features", None))
     for t, raw, things in read_tracks(path):
         rules.step(t, raw, things)
     return rules.finish()
@@ -397,14 +526,14 @@ def main():
         caches = sorted(Path(args.tracks).glob("*.npz"))[: args.limit]
         if not caches:
             raise SystemExit(f"no .npz track caches in {args.tracks}")
-        store = EventStore(out)
+        store = open_store(out, args.features)
         started = time.perf_counter()
         try:
             events = [e for path in caches for e in replay_source(path, store, args)]
         finally:
             store.close()
         print(f"replayed {len(caches)} cached videos in {time.perf_counter() - started:.1f}s")
-        write_summary(out, events, store.session)
+        write_summary(out, [e for e in events if keep_event(e, args.features)], store.session)
         return
 
     if args.video:
@@ -421,14 +550,14 @@ def main():
     else:
         sources = [(args.camera, f"camera{args.camera}")]
 
-    store = EventStore(out)
+    store = open_store(out, args.features)
     events = []
     try:
         for source, name in sources:
             events += run_source(source, name, args, store, out)
     finally:
         store.close()
-    write_summary(out, events, store.session)
+    write_summary(out, [e for e in events if keep_event(e, args.features)], store.session)
     if args.save_video:
         print(f"annotated videos in {out}/")
     if args.save_tracks:
