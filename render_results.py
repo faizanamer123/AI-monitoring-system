@@ -98,7 +98,8 @@ def main():
                 break
         if frame is None:
             break
-        people, labels, activities = rules.step(t, raw, things)
+        people, labels, _ = rules.step(t, raw, things)
+        activities = rules.activity_log.steady(t)
         if not args.from_s <= t <= args.to_s:      # rules still run, so ids and states are right
             continue
         big = cv2.resize(frame, None, fx=args.scale, fy=args.scale, interpolation=cv2.INTER_CUBIC)

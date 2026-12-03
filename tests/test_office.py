@@ -913,3 +913,29 @@ def test_people_at_laptops_talk_only_if_they_turn_to_each_other_and_then_do_not_
         assert kinds == {("conversation", "with P1"), ("conversation", "with P2")}
     else:
         assert kinds == {("activity", WORKING)}
+
+
+def test_an_activity_is_shown_only_once_it_lasts_long_enough_to_be_logged():
+    log = EventLog("cam", kind="activity", presence=False, min_segment=2.0)
+    log.update(0.0, {1: "using_phone"})
+    assert log.steady(1.9) == {}
+    log.update(2.0, {1: "using_phone"})
+    assert log.steady(2.0) == {1: "using_phone"}
+
+
+def test_a_faint_monitor_is_dropped_but_a_faint_laptop_is_kept():
+    from office.objects import keep_sure
+    things = [Thing("tv", (0, 0, 40, 40), 0.26), Thing("tv", (0, 0, 40, 40), 0.5),
+              Thing("laptop", (0, 0, 40, 40), 0.26)]
+    assert [(t.name, t.score) for t in keep_sure(things)] == [("tv", 0.5), ("laptop", 0.26)]
+
+
+def test_only_objects_behind_an_activity_are_drawn():
+    from office.activity import things_in_use
+    person = skeleton(knee_drop=0.1)
+    x1, y1, x2, y2 = person.box
+    inside = (x1 + 5, y1 + 5, x1 + 25, y1 + 25)
+    phone, laptop = Thing("cell phone", inside, 0.5), Thing("laptop", inside, 0.8)
+    assert things_in_use([person], {person.track_id: "using_phone"}, [phone, laptop]) == [phone]
+    assert things_in_use([person], {person.track_id: "working"}, [phone, laptop]) == [laptop]
+    assert things_in_use([person], {}, [phone, laptop]) == []

@@ -168,6 +168,12 @@ class EventLog:
             self._drop(track_id)
         return self.events[before:]
 
+    def steady(self, t):
+        """{id: label} for the labels that have lasted min_segment by `t`, so what is shown on
+        screen is what the timeline will keep: a phone glimpsed for a moment shows nothing."""
+        return {i: tr["label"] for i, tr in self.tracks.items()
+                if tr["label"] != UNKNOWN and t - tr["since"] >= self.min_segment}
+
     def close(self):
         """End of the source: close every open segment. Returns the events it closed.
         No `left` events -- the people did not leave, the recording stopped."""
