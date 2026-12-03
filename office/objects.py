@@ -24,7 +24,12 @@ import numpy as np
 
 WANTED = ("cell phone", "laptop", "keyboard", "tv", "mouse", "cup")
 COMPUTER = ("laptop", "keyboard", "tv", "mouse")
-DEFAULT_WEIGHTS = "yolo11n.pt"
+# The small model, not the nano one. On the 60 MEVA test clips it found more phone use
+# (recall 0.43 -> 0.52, precision 0.60 both, F1 0.50 -> 0.56) with calls, sit/stand and
+# enter/exit unchanged; on the staged office videos it found 30/34 laptops instead of 14
+# and almost never took a chair for a laptop or a monitor. About 107 ms per person crop
+# against 91 ms on a laptop CPU.
+DEFAULT_WEIGHTS = "yolo11s.pt"
 
 
 @dataclass
