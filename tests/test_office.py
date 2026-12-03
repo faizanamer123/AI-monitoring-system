@@ -948,3 +948,14 @@ def test_unseen_frames_do_not_count_towards_showing_an_activity():
     log.update(2.5, {1: "unknown"})     # held over the gap, but not seen
     assert log.steady(2.5) == {}
     assert [e for e in log.close() if e.kind == "activity"] == []
+
+
+@pytest.mark.parametrize("visitor_look, seated_label, talking", [
+    (-1, SITTING, True),        # turned to the seated man, who keeps looking at his phone
+    (1, SITTING, False),        # turned away from him
+    (-1, STANDING, False),      # two standing people: the usual size check applies
+])
+def test_a_visitor_at_someones_desk_is_in_conversation(visitor_look, seated_label, talking):
+    seated, visitor = talker(1, 100, look=-1), talker(2, 160, look=visitor_look, torso=75.0)
+    people = [seated, visitor]
+    assert bool(conversation(people, labels={1: seated_label, 2: STANDING})) == talking
