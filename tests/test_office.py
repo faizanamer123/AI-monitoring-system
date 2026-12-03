@@ -939,3 +939,12 @@ def test_only_objects_behind_an_activity_are_drawn():
     assert things_in_use([person], {person.track_id: "using_phone"}, [phone, laptop]) == [phone]
     assert things_in_use([person], {person.track_id: "working"}, [phone, laptop]) == [laptop]
     assert things_in_use([person], {}, [phone, laptop]) == []
+
+
+def test_unseen_frames_do_not_count_towards_showing_an_activity():
+    log = EventLog("cam", kind="activity", presence=False, min_segment=2.0)
+    log.update(0.0, {1: "working"})
+    log.update(1.0, {1: "working"})
+    log.update(2.5, {1: "unknown"})     # held over the gap, but not seen
+    assert log.steady(2.5) == {}
+    assert [e for e in log.close() if e.kind == "activity"] == []
