@@ -1,5 +1,7 @@
 # Design craft review, round 2 (design-craft-agent, impeccable critique + polish)
 
+> **Latest:** "Critique (2026-12-02)" at the end of this file. The round 2 report below is kept as it was.
+
 > Previous round (phase 5.7, the 15-page light/dark build) is replaced by this one; its
 > evidence is in `<session scratchpad>/craft/`.
 
@@ -210,3 +212,247 @@ re-measured or re-shot (`verify/`).
 - The keyboard flow beyond the band focus ring, and screen-reader output. That belongs to the accessibility-reviewer.
 - `prefers-reduced-motion` rendering. The rules exist; I did not re-shoot under emulation.
 - The build after the fixes. The gate was run read-only on the current `web/dist` only.
+
+---
+
+## Critique (2026-12-02)
+
+design-craft-agent, impeccable `critique`: brand register for `/` and `/get-started/`, product register for
+`/dashboard/`, inside the frozen tokens of `meta/DESIGN.md`.
+
+**Critique only.** Nothing under `web/src`, the tests or the config was edited, and `web/dist` (built at 19:04)
+was not rebuilt. The server on :8000 was only read: every request other than GET or HEAD was blocked in the
+browser, and none was attempted. Three steps of the impeccable flow were skipped:
+- the `.impeccable/critique/` snapshot, because only this file may be written;
+- "Ask the user", because this is a sub-agent;
+- the live-server overlay, because no server was started. The browser detector was injected with Playwright instead.
+
+**Gate** (read-only, current dist): `gate: 3 pages, 0 blocker(s), 0 warning(s) → PASS`.
+
+**Status: NEEDS-FIXES.** There are three P1s (fixes 1–3). It becomes PASS-WITH-NOTES once they land. None of
+the fixes needs a token.
+
+Evidence is in the session scratchpad, `agents/review/craft/`:
+- full-page shots and strips at 1440 and 390, and viewport shots;
+- states: Right now in three frames 0.7 s apart, Door check-in, the Open menu, and the empty dashboard;
+- the Process-a-video dialog, opened with a fake `meeting-room.mp4` and then cancelled. After Cancel the dialog
+  was closed, the job bar hidden, and no request had been sent;
+- `metrics-*.json`, `motion.json`, `detect.json`, `browser-detect.json`;
+- `assessment-A.md`, written before the detector ran.
+
+Playwright's full-page captures draw the fixed header capsule in mid-page and add a light strip under the footer
+on phones. Both are capture artefacts: viewport shots don't show them, and the footer's bottom equals the
+document height.
+
+### Scores (1–10)
+
+| Page | Hierarchy | Spacing | Typography | Colour | Imagery | Motion | Consistency | **Overall** |
+|---|---|---|---|---|---|---|---|---|
+| Landing | 8.5 | 7.5 | 8 | 7.5 | 9 | 8.5 | 8 | **8.1** |
+| Get started | 8.5 | 7 | 8 | 8.5 | 7.5 | 8 | 8.5 | **8.0** |
+| Dashboard | 8.5 | 7.5 | 7.5 | 8.5 | 7.5 | 8.5 | 7 | **7.8** (about 8.5 after fixes 1–3, 7, 9, 10) |
+
+Nielsen heuristics (0–4 each, out of 40), all in the "good" band:
+
+| Page | Total | Weakest |
+|---|---|---|
+| Landing | 29 | flexibility (2) |
+| Get started | 32 | — |
+| Dashboard | 31 | consistency: the menu, the counts, alignment |
+
+**Measured:**
+- **Page size:**
+  - Landing: 9,139 px and 1,146 words at 1440; 12,368 px at 390.
+  - Get started: 5,696 px.
+  - Dashboard with sample data: 7,784 px.
+- **Distinct font sizes:** landing 22, Get started 16, dashboard 19.
+- **HTML text under 12 px:** none on any page. SVG text under 12 px is covered in fix 6.
+- **Long paragraphs:** none on the landing runs over 75 characters per line (0 of 18).
+- **Overflow and errors:**
+  - No horizontal overflow on any page at 390 or 1440, or on the landing and dashboard at 1024 and 1280.
+  - No console errors.
+- **Reduced motion:**
+  - No loader, every reveal is visible, and no animation runs.
+  - The stage jumps between snapshots instead of gliding.
+
+### AI-slop verdict
+
+**PASS on all three pages.** The site does not read as generated, because its pictures and objects belong to the
+product:
+- the monitor's own boxes and labels drawn on the generated photos;
+- the printed receipt;
+- the drawn room tour;
+- the stick-figure stage;
+- honest scores with "The catch" beside them.
+
+Leftover tells:
+- **Hero stat tiles.** The three boxed numbers in the hero follow the hero-metric template. PRODUCT.md names
+  "AI-powered hero metrics" as an anti-reference.
+- **Repeated icon lists.** Two lists in a row use icon tiles with a bold lead (the dashboard teaser, then
+  Privacy).
+- **Empty dashboard.** It shows three identical icon cards.
+- **Fraunces.** It is on impeccable's reflex-reject list, but the font is a frozen token.
+
+### What is genuinely strong
+
+- **"What it keeps".** A camera card sits next to a printed receipt, with amber on exactly the four moments.
+- **Right now:**
+  - Stick figures stand on a drawn floor, with plain chips such as "P1 Sitting · at a computer · 21 min".
+  - People the monitor has not confirmed are drawn dashed and are not counted.
+  - It is the space-intelligence register, not the surveillance one.
+- **Honesty as design:**
+  - Sample data is labelled on every panel that shows it.
+  - "The catch" sits beside every score.
+  - The door says "Left about 17:30", because check-out is inferred.
+- **The video dialog:**
+  - It names the file and explains what each speed means.
+  - It says where the copy goes.
+  - Cancel sits beside one green action, and focus lands on the first choice.
+- **Band rhythm.** There are two dark bands besides the hero, never adjacent, and one green action per screen.
+- **Reduced motion** is handled completely.
+
+### Detector
+
+`node .claude/skills/impeccable/scripts/detect.mjs --json web/src web/dist` exited with code 2 and 15 findings:
+
+| Finding | Where | Verdict | Fix |
+|---|---|---|---|
+| border-accent-on-rounded, `border-top/bottom: 5px`, ×4 | `dashboard.css:374–375`, plus dist | False positive. It is the CSS-triangle sort caret (`th[data-sort] button::after`, width 0). | none |
+| side-tab, `border-right: 2px`, ×2 | dist `index.*.css` | False positive. These are the rotated two-border `.chev` chevrons (Privacy, Results, RoomTour, SetupCheck). | none |
+| side-tab, `border-right: 1px #ffffff14` and `border-left: 1px #ffffff2e` | `.rail__art` (`HowItWorks.astro:137`), `.dash-top__sep` (`dashboard.css:38`) | False positive. These are 1 px hairline dividers; the rule bans borders over 1 px. | none |
+| layout-transition, `transition: width`, ×2 | `dashboard.css:804`, `.job__bar > span`, plus dist | Real and minor. The progress fill animates `width`. | Use `transform: scaleX()` with `transform-origin: left` (P3). |
+| overused-font, Fraunces | dist `schema.*.css` | True positive, but a frozen token (DESIGN.md, 2026-11-14). | None here; for the design-director. |
+| em-dash-overuse: 7 on `/`, 19 on `/get-started/` | page text | False positive. Neither page contains a U+2014 em dash. The hits are CLI flags (`--show`, `--no-deps`, `--save-video`, …). | none |
+| numbered-section-markers: 01–05 and 08 on `/`; 01–04, 11, 12 on `/get-started/` | How it works steps; receipt time 08:58; "01 of 04"; Python 3.11 / 3.12 | Legitimate. Two real sequences, plus data. | none |
+
+**Browser detector.** `detect-antipatterns-browser.js` was injected with Playwright into each page at 1440 and
+390. The mutation preflight passed.
+
+| Rule (count at 1440) | Verdict |
+|---|---|
+| low-contrast (landing 15, dashboard 3–4, Get started 1) | False positives, from three misreadings: (1) the first stop of a gradient taken as the background (the amber glow in `.how`, the tint on `.kpi--hero`, the glass on `.way--second`, the translucent `.rail__card`); (2) SVG `fill` read as CSS `color` on the HUD chips; (3) the rail line taken as the background of `.feed-meta`. The real pairs are in DESIGN.md's contrast table. The `.how` hits do confirm the amber glow (fix 4). |
+| gradient-text, theater-slop-phrase (every page, on body) | False positives. No element computes `background-clip: text`, and no page text says "theater". The detector matched its own injected source. |
+| ai-color-palette (landing) | True and accepted. Violet means "standing" on photos (user, 2026-11-14). |
+| clipped-overflow-container (`#main-content`, the Results tabs) | By design: `overflow-x: clip` and a scrolling tab row. The real clipping bug, the Open menu, comes from a stacking context (fix 1). |
+| nested-cards (`.now__screen`) | False positive. It is a media frame inside a card. |
+| cramped-padding (hero eyebrow, CTA, FAQ list, flush tables) | False positives: an icon pill, buttons sized by min-height, hairline rows, and tables that are flush by design. |
+| line-length: `#door-note` 112, `#live-note` 85, the `#sources` sub 85, `.method__sources` 87 | Real, P3. Cap at 75ch. The footer line (169) is a false positive: one short sentence. |
+| dark-glow (`.pl__tile`) | Real and minor. Remove the coloured glow on the loader tile. |
+| gpt-thin-border-wide-shadow (teaser window, menu) | Advisory. This is normal elevation for a device frame and a popover. |
+
+### Ten most valuable fixes (ranked)
+
+1. **P1 · The Open menu hides under Right now and the key figures (900 px and wider).**
+   - Cause: `src/styles/dashboard.css:10` sets `.dash-band { isolation: isolate }`, which keeps `.dmenu__panel`
+     (z 60) under `.now` and `.kpis` (z 2, `:601`, `:169`).
+   - Measured at 1440: the panel spans y 202–541 and the card starts at 528. A hit test 6 px above the panel's
+     bottom lands on `.now__card`, and the "Print report" row loses its lower edge.
+   - Fix: remove `isolation: isolate` (`:10`), set `.dash-band__bg { z-index: 0 }` (`:16`) and
+     `.dash-band__inner { position: relative; z-index: 3 }` (`:21`).
+   - Verified by injecting that CSS: the hit test lands inside the panel and the band's drawing is intact.
+2. **P1 · Labels collide on the Right now stage** (`src/scripts/liveStage.ts`).
+   - `thing()` (`:252–268`) writes object names under each dashed box, outside the label-collision pass. Bones and
+     person chips cross them ("lap|top" on P1 and P2), "cell phone" lies over P2's arm and is cut off at the stage
+     edge at 390, and the "•••" conversation tag sits under P4's chip.
+   - Fix: draw object names in the label pass (`:188–190`, `placed`) as small ink chips, or drop the text (the
+     side list already says "At a computer" and "On the phone").
+   - Wording: say "phone", not COCO's "cell phone".
+   - The "N in view" tag (`:248`) counts a different snapshot from the side panel ("5 in view" beside "4 people
+     in view") and repeats it. Hide the tag when the side panel sits beside the stage.
+   - Then regenerate `src/assets/dashboard-sample*.webp`, because the landing teaser shows the same collisions.
+3. **P1 · Door check-in axis labels overlap at 390** (08:00 / 10:00 and 16:00 / 18:00).
+   - Cause: `src/scripts/dashboard.ts:1811` picks the tick step from the number of hours only, so six labels share
+     a 165 px plot.
+   - Fix: pick the step from the plot width (at least 56 px per label), as the timelines already do (`niceTicks`,
+     `:1175`).
+4. **P2 · Amber appears outside moments on the landing** (the owner's rule).
+   - `src/components/HowItWorks.astro:21`: remove `warm: true` from the List step (the amber 05 node and rail
+     segment).
+   - `HowItWorks.astro:111`: remove the amber radial glow.
+   - `src/components/DashboardTeaser.astro:88`: `.sample-tag` is a filled `#f59e0b` with a hand-picked `#1f1300`.
+     Give it the dashboard's neutral sample chip instead: `--on-ink` text, an 8 % white fill and a 22 % white
+     ring.
+5. **P2 · The hero stat tiles** (`src/components/Hero.astro:64`, `:116–119` `.hero__trust`).
+   - Three boxed serif numbers under the CTAs follow the hero-metric template, and "research video sets" is
+     jargon.
+   - Fix: one quiet trust line in `--on-ink-2`, with no boxes and no serif numerals. Take the wording from
+     facts.ts and have it fact-checked.
+6. **P2 · Text under 12 px in the drawings** (the owner's rule).
+   - **Room tour** (`src/components/RoomTour.astro:177, 178, 198`, HudBox `s={0.72}`):
+     - The chips render at 9.5 px at 1024 and 11.6 px at 1280–1440.
+     - Raise `s` to about 0.92, or hide `.hud-chip` below 1200 px; the card types the same line.
+   - **Hero** (`Hero.astro:31`): the chips render at 11.3 px at 1024. Scale `s` up between 769 and 1280 px.
+   - **Camera card** (`DayTimeline.astro:72`): the chip renders at 10.3 px at 390. Hide `.hud-chip` at 560 px and
+     below.
+7. **P2 · The dashboard header is misaligned with the page.**
+   - At 1440 the logo sits at x 147 and the title at x 80: the header uses the 1180 px container, the dashboard
+     1280 px.
+   - Fix: add `body:has(.dash) .site-header { --container: 1280px; }` to `dashboard.css`.
+   - Verified: this leaves the same 17 px capsule inset as on the landing.
+8. **P2 · Get started has a 228 px hole** between "How the check decides" and "Stages 3 and 4" (the other stage
+   seams are about 140 px).
+   - Cause: SetupCheck's `<script>` renders between `#check` and `#run`, so the light-to-light seam rules
+     (`global.css:255–256`, `+ .section`) never match there. Measured padding: `#check` bottom 104 px and `#run`
+     top 104 px, against 62.4 px on the other seams.
+   - Fix: move the `<script>` inside the `<section>` in `src/components/SetupCheck.astro`, or allow `+ script +`
+     in both selectors.
+9. **P2 · People table headers break one word per line at 1440** ("USING / A / PHONE", "TIME / IN / VIEW").
+   - Cause: uppercase mono headers with `white-space: normal` (`dashboard.css:558–559`).
+   - Fix: cap the headers at two lines with `text-wrap: balance` and a minimum column width. Keep the words.
+10. **P2 · Phones.**
+    - **Right now starts below the first screen.** The band is about 750 px tall, so the stage starts at y ≈ 825
+      of an 844 px screen.
+      - Cause: the decorative ribbon (`aria-hidden`) takes about 400 px of the band.
+      - Fix: hide `.ribbon` at 560 px and below (`dashboard.css:63`). The summary and the trend chart carry the
+        same numbers.
+    - **The door figure is squeezed.** "Still in at the end" wraps to one or two words per line at 390.
+      - Where: `.door__stats`, `:679–683`.
+      - Fix: below 560 px, stack the ring above its text or use one column.
+
+### Further notes (P3)
+
+- **Spacing.** The room tour has 160 px of empty space under it at 1440, against 84 px under Results.
+- **Motion** (house rule: transform and opacity only):
+  - `.dash-nav` animates `top`.
+  - The header capsule transitions background, border and box-shadow.
+  - The job bar animates `width`.
+- **Ink tokens.** `.dash h1 { color: #f8fafc }` (`dashboard.css:25`) should use `var(--on-ink)`.
+- **Line length.** Cap `#door-note` (112 characters per line), `#live-note` and the `#sources` sub at 75ch.
+- **Phone dialog.** Cancel and Start stack ragged and right-aligned. Use a full-width stack with the primary
+  action first.
+- **Live band.** The white "Clock time / Time into run" pill is the loudest control in the band, for a secondary
+  setting. Use the quiet segmented style on ink.
+- **Type scale.**
+  - The landing uses 22 sizes at 1440, with near-duplicates (15 / 15.5 / 15.9 / 16, 13 / 13.5, 44 / 45.6).
+  - "Stage n" labels are set in Fira Code, though they are labels, not code. Use Manrope 700, as round 1's
+    fix 15 did.
+- **Copy:**
+  - "Busiest on sample-cam-A 6:34 into the run" → "Busiest on sample-cam-A, 6:34 into the run".
+  - "3 of 6 of those who checked in that day" → "3 of the 6 who checked in that day".
+  - "4 of the 6 have been tested" → "Four of the six".
+  - The live note can lose its first clause.
+- **Empty dashboard.** It shows three identical icon cards over a half-empty canvas. That is acceptable for a
+  state that teaches the three ways in.
+- **Timelines.** Moment glyphs at an entry still stack, as known since round 1.
+
+### Suggestions NOT applied (for the design-director)
+
+- **Fraunces:**
+  - It is on impeccable's reflex-reject list.
+  - The product register bans display faces in data, which covers the key figures, the Right now count and the
+    door figures.
+  - Both come from the owner's frozen 2026-11-14 decision. If typography reopens, Manrope 800 with tabular
+    numerals is the in-token alternative for the dashboard's numbers.
+- **One sample chip.** The landing teaser and the dashboard should share one sample-chip style (fix 4 does this
+  by hand).
+- **Violet** (standing on photos, working in charts) was accepted in round 2.
+
+### NOT CHECKED
+
+- Safari, Firefox and real phones. Every shot is Chromium emulation.
+- Right now with a real monitor running. There is no `live/<camera>.json` on this machine, so Right now was seen
+  in sample mode only.
+- Keyboard focus visuals beyond the dialog's first focus, and hover states.
+- The setup check past question 1, Print report, and the upload job bar (no upload was started, as instructed).
+- Screen-reader output, which belongs to the accessibility-reviewer.
+- The fixes after a rebuild. Fixes 1 and 7 were checked only by injecting CSS.

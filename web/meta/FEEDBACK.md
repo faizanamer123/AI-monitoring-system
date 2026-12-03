@@ -115,3 +115,70 @@ are distilled into SITE_STANDARDS.md.
   591 KB, main content in 1.3 s on a slow phone network, layout shift 0.013. **Standing lesson:** "10/10"
   is measured per category; trust is capped without real proof (no invented logos or ratings) and a LICENSE,
   which only the owner can choose.
+
+- 2026-12-02: "integrate all features which are working fully into the dashboard so it shows real
+  time results; improve the design visuals of the dashboard; search how dashboards look; rich in
+  design visuals but clean, minimal and attractive for clients" → the monitor now writes
+  `live/<camera>.json` (office/live.py) and serve_dashboard.py serves it as /api/live, with
+  checkin.py's log as /api/checkins; the dashboard gained **Right now** (stick figures from body
+  points, live counts, who is in view), **Door check-in** (visits per person over the day) and
+  conversations in every view; a design research pass over leading dashboards guided the visual
+  changes (see meta/DESIGN_REVIEW.md). **Standing lesson:** "real time" here means the present
+  tense the monitor already knows, shown as it changes, never a speed claim; and the one feature
+  that names people (the door) says so wherever it appears.
+- 2026-12-02: "add an option where we upload a video and, based on the video, it shows results on the
+  dashboard like live activity" → Open → Process a video: the file goes to serve_dashboard.py on this
+  computer, office_monitor.py processes it (at the video's own speed by default, `--pace`) into the
+  same log, and the dashboard follows it as a live run, with a job bar for progress, cancel and errors;
+  the copy is deleted once processed. Uploads only from the dashboard's own page, only on this
+  computer unless `--allow-uploads`. The site's privacy table and FAQ now list the live file and the
+  processed copy, and say the optional door check-in does recognise enrolled faces (the room monitor
+  still never identifies anyone). **Standing lesson:** a feature that writes or names something
+  updates the privacy table and the FAQ in the same change.
+
+- 2026-12-02: "we are taking part in a design competition that's happening at global level, right now
+  they gave the design a 2/10, we need to make it 10/10 … improve the design of landing page and
+  dashboard substantially" → a full redesign of both pages to a new art direction, "Rows, not
+  recordings" (meta/COMPETITION.md): an ink camera world and a paper log world, a scroll story in
+  which the frame becomes a row (built from the pose model's real output for the hero photo), the live
+  stage on the landing page, a detection cursor, a printed totals sheet, and a rebuilt dashboard. The
+  main cause of the 2/10 was measured first: 36 blocks rested invisible until scrolled into view, so
+  captures showed empty sections.
+- 2026-12-02: "don't use the skills because those skills can only get us to 3/10, not 10/10" → the
+  vendored design skills (`.claude/skills/*`: impeccable, ui-ux-pro-max, section-catalog,
+  design-system and the rest) were not loaded for the redesign, and every agent was told the same;
+  meta/COMPETITION.md replaces them for this work. §1 of web/CLAUDE.md (truth: facts.ts, nothing
+  invented, generated photos labelled) still holds. **Standing lesson:** content is visible at rest;
+  motion may move it or reveal it but never gates it.
+- 2026-12-03: "yes run round 3" → the dashboard below Right now as a printed log (an answer sentence
+  per section, secondary charts folded), the landing shortened (14,023 → 10,525 px at 1440), and
+  smoother scrolling on a slow machine.
+- 2026-12-03 (screenshot of the footer): "what is this, fix these; also no button to move to the
+  dashboard on the landing" → the giant wordmark and "End of log" are gone (a compact footer);
+  "Dashboard" is in the header and the footer; the closing band is "Three ways in" (sample data,
+  your own dashboard, get started), each with a small picture from the product.
+- 2026-12-03: "when choosing process video, ask to upload reference images of the person to detect,
+  at least 3 or 4; also ask which to detect, like check-in, check-out and the other features; he
+  can choose several; only the models he selects run" → the Process-a-video dialog: checkboxes
+  for posture, sit down / stand up, coming in and leaving, computer, phone, calls, conversations
+  and check-in by name; check-in asks for each person's name and at least 3 photos (4 is better).
+  Only what is ticked runs (no object model without computer/phone/calls, no pose model for a
+  check-in alone). The photos and the faces folder made for the video are deleted once it is
+  processed. **Standing lesson:** a feature that touches faces says where they go and when they
+  are deleted, on the same screen.
+- 2026-12-03 (screenshot of "Two ways in"): "also fix these sections; if you want to change images
+  or add images that suit the website best, write prompts; I will add the OpenAI key; tell me the
+  command" → five "one office" prompts in ASSETS.md, each sent with the hero photo as a reference
+  so every picture shows the same room and people; `generate_photos.py` gained reference-image
+  support; the command is in ASSETS.md.
+- 2026-12-03: "i am not satisfied with the animations used in the landing page and the transitions;
+  come up with better ideas, what illustrations and animations can be used; write prompts, I can
+  output images with my key; make the landing page production ready, 10/10" → round 6, "camera
+  and paper": every page change is a camera shutter (one bright line cuts across the old page, the
+  ink opens out of it while the logo draws, then folds back into the line over the new page; the
+  load intro and the transition are one motion), the hero racks into focus as it arrives and pulls
+  focus to the stick figures in act 2, the morning on the landing becomes a time-lapse from one
+  fixed camera (seven DAY-* prompts with the desk photo as a reference, in ASSETS.md), and each
+  section got an entrance built from what it shows instead of one fade. **Standing lesson:**
+  anything that moves while a page starts is a transform or opacity; clip-path and SVG stroke
+  animations freeze while the page's scripts run (measured, Chromium 147).

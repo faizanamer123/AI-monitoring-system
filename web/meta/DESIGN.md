@@ -2,6 +2,15 @@
 
 <!-- phase 2 output (design-director); tokens frozen -->
 
+> **2026-12-02: competition redesign.** The landing page and the dashboard now follow
+> [`COMPETITION.md`](COMPETITION.md) ("Rows, not recordings"), which wins wherever it differs from
+> this file: display type, the ink and paper worlds, the CTA style, motion ("lock-on", content
+> visible at rest) and section composition. The data colours, the ink text ramp and the spacing
+> below still apply. The redesign's own tokens live in `src/styles/global.css`: `--ink-0`,
+> `--paper`, `--paper-line`, `--font-display`, `--fs-hero`, `--fs-display`, `--fs-lead`,
+> `--fs-body`, `--fs-small`, `--fs-label`, `--fs-mono`, `--container-wide`, `--section-y-xl`,
+> `--ease-lock`, `--grain`, `--r` and `--r-pill`.
+
 The landing page (`/`) and the event dashboard (`/dashboard/`). The process and rules
 follow the alpha.web workflow: design-director → content → astro-architect → design craft → a11y / verify.
 Tokens below are frozen; polish works inside them.
@@ -80,6 +89,8 @@ real chart surface (`#FFFFFF`; every chart sits on a white panel), adjacent pair
 | "Not readable" / "No activity" | `#B8C2CE` | neutral, never a hue |
 | Single-series marks (people over time, time in view, heat strip, sparklines) | `--primary`, area/heat as its tints | one hue; sequential heat from 6% to 100% primary |
 | Entries / exits | `--primary` above the line / `--accent` below | direction carries the meaning, colour repeats it |
+| In conversation (2026-12-02) | `#3c5265` slate, drawn dotted (timelines) or as two rings (feed, log) | no seventh hue: against the six series every candidate failed a pair (red vs walking, teal vs standing and phone, green vs standing); a neutral dark series with its own mark shape instead |
+| Live stage, on `#0A1622` | posture `#2a78d6 #1baf7a #eb6834` | ALL PASS all-pairs in dark mode, contrast ≥ 3:1 on the ink |
 
 WARN relief, as the method requires: every chart has a legend, direct labels where they
 fit, and a table view. Moments are **shapes** in ink (▶ enter, ◀ exit, ▼ sit down, ▲ stand
@@ -206,6 +217,31 @@ an answer, then a few key figures, one big chart, a live feed, then detail.
 5. **Cameras compared** (two or more cameras): heat strip lined up by time into each video,
    then a table with a sparkline per camera; a camera name filters the page.
 6. Per-person timelines (one per camera), People table, Event log.
+
+Added 2026-12-02 (user: "integrate all features which are working into the dashboard so it shows
+real time results"):
+
+- **Right now** (live and sample only), overlapping the band in place of the key figures: a
+  16:9 ink stage drawing each person as a COCO-17 stick figure from `live/<camera>.json`
+  (posture colour, tracker corners, a label chip in the monitor's words, a dotted arc between
+  people in conversation, objects as dashed boxes, an amber ring for a sit down / stand up in
+  the last 4 s), beside the count in view, a posture bar and the live counts; "Who is in view"
+  cards below. Figures glide between snapshots (half a second apart); under reduced motion they
+  jump. Ids the monitor has not confirmed are dashed and not counted. No image is ever drawn.
+- **Door check-in** (when checkin.py's log is loaded): four figures (in now, checked in,
+  unknown visitors, last event), the day as a timeline of visits per person (still-in visits
+  open-ended, a green "now" line on a live day, unknown visitors as hollow diamonds), a table
+  twin, and how it decides. The privacy line in the band changes to say names appear.
+- **Conversations** everywhere the log goes: a metric on the over-time chart, a third bar in
+  How time was spent, a dotted lane under each person's timeline, a column in the People table,
+  a kind in the event log and the moments feed, one highlight (never naming anyone).
+- **Process a video** (user, 2026-12-02: "upload a video and show results on the dashboard like
+  live activity"): Open → Process a video, a drop, or a fourth card on the empty page; a dialog
+  asks first (the speed: like a live camera, the default, or as fast as the computer can; where
+  the copy goes and that it is deleted); a job bar in the band shows upload, then "0:42 of 3:10
+  into the video", then Done or why it failed, with Cancel. The run itself arrives like any live
+  run: Right now plays it, the charts fill in, and a finished video says "Finished", not
+  "Stopped", and is no longer reported "so far".
 
 Every chart has a Table view. The view (run, camera, chart) lives in the URL. Polling
 skips while the tab is hidden. Empty state teaches the three ways in.
