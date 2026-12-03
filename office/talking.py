@@ -17,7 +17,7 @@ import numpy as np
 
 from .events import Event
 from .perception import L_EAR, L_SHOULDER, NOSE, R_EAR, R_SHOULDER
-from .posture import MIN_CONF, SITTING, STANDING, WALKING, torso_length
+from .posture import MIN_CONF, SITTING, STANDING, UNKNOWN, WALKING, torso_length
 
 # Chosen on 123 MEVA clips (135 settings), for precision over recall: 0.83 of the labelled
 # people it named were talking, where naming everyone would be right 0.58 of the time.
@@ -37,10 +37,17 @@ BUSY_FACING = 0.3   # two people of whom one is at a computer must also turn thi
 # A visit to someone's desk: one person standing right next to a seated one, head turned to
 # them. The seated one may keep looking at their phone or screen, and the standing one, nearer
 # the camera, looks bigger, so neither the look-away nor the usual size check applies.
-# VISIT_NEAR = 0 turns it off. Provisional, to be chosen on the 123 MEVA training clips.
-VISIT_NEAR = 1.5        # torso lengths, at most
+# VISIT_NEAR = 0 turns it off. Chosen on the 123 MEVA training clips (7 settings): the most
+# recall for no more than 0.01 precision, 0.247 -> 0.254 at 0.631 -> 0.621. On the 60 test
+# clips, scored once: recall 0.348 -> 0.363, precision 0.652 -> 0.647. MEVA has few desks.
+VISIT_NEAR = 2.0        # torso lengths, at most
 VISIT_SIMILAR = 0.6     # smaller torso / larger, at least
 VISIT_FACING = 0.3      # the standing person's head turned towards the seated one, at least
+# Someone at a desk often reads as unknown: the desk hides their legs. Unknown also covers
+# people hidden behind someone else, so an unknown one must have their head (box top) lower
+# than the standing person's by at least VISIT_BELOW torso lengths.
+VISIT_SEATED = (SITTING, UNKNOWN)
+VISIT_BELOW = 0.0
 WINDOW_S = 3.0      # judged over this long ...
 START, STAY = 0.7, 0.4      # ... starts at this share of it, ends below this one
 
@@ -92,16 +99,22 @@ def pair_features(a, b):
 
 
 def visiting(a, b, postures, features):
-    """One standing right next to the other, who is seated, and turned to them."""
-    if not VISIT_NEAR or set(postures) != {SITTING, STANDING}:
-        return False
+    """One standing right next to the other, who is seated, and turned to them. Returns the
+    seated person's id, or None."""
+    if not VISIT_NEAR or STANDING not in postures:
+        return None
+    other = postures[1] if postures[0] == STANDING else postures[0]
+    if other not in VISIT_SEATED:
+        return None
     distance, ratio = features[:2]
     if distance > VISIT_NEAR or ratio < VISIT_SIMILAR:
-        return False
+        return None
     standing, seated = (a, b) if postures[0] == STANDING else (b, a)
+    if other == UNKNOWN and seated.box[1] - standing.box[1] < VISIT_BELOW * _size(standing):
+        return None
     turned = look(standing)
     side = np.sign((seated.box[0] + seated.box[2]) / 2 - (standing.box[0] + standing.box[2]) / 2)
-    return turned is not None and side * turned >= VISIT_FACING
+    return seated.track_id if turned is not None and side * turned >= VISIT_FACING else None
 
 
 class ConversationTracker:
@@ -111,6 +124,7 @@ class ConversationTracker:
         self.window_s, self.start, self.stay = window_s, start, stay
         self.history = {}       # (id, id) -> deque of (t, engaged)
         self.talking = {}       # (id, id) -> when it began
+        self.visit_seated = {}  # (id, id) -> the seated id, for pairs last engaged only as a desk visit
 
     def engaged(self, features, busy=False):
         distance, ratio, towards, near_turn, far_turn = features
@@ -131,18 +145,44 @@ class ConversationTracker:
         for a, b in combinations(people, 2):
             postures = (labels.get(a.track_id), labels.get(b.track_id))
             features = pair_features(a, b)
-            engaged[a.track_id, b.track_id] = WALKING not in postures and (
-                self.engaged(features, a.track_id in busy or b.track_id in busy)
-                or visiting(a, b, postures, features))
+            pair = a.track_id, b.track_id
+            if WALKING in postures:
+                engaged[pair] = False
+                continue
+            face = self.engaged(features, a.track_id in busy or b.track_id in busy)
+            seated = None if face else visiting(a, b, postures, features)
+            engaged[pair] = face or seated is not None
+            if face:
+                self.visit_seated.pop(pair, None)
+            elif seated is not None:
+                self.visit_seated[pair] = seated
         return self.vote(t, engaged)
+
+    def _occupied_pairs(self):
+        pairs = set(self.talking)
+        pairs.update(pair for pair, seen in self.history.items()
+                     if sum(yes for _, yes in seen) >= self.start * len(seen))
+        return pairs
 
     def occupied(self):
         """Ids in conversation, or so engaged that one is about to be confirmed."""
-        ids = {i for pair in self.talking for i in pair}
-        for pair, seen in self.history.items():
-            if sum(yes for _, yes in seen) >= self.start * len(seen):
-                ids.update(pair)
-        return ids
+        return {i for pair in self._occupied_pairs() for i in pair}
+
+    def phone_strict(self):
+        """Ids whose phone must be surer (TALKING_PHONE_SCORE): everyone occupied except the
+        seated person of a desk visit, who is often really on their phone. Someone also in a
+        face-to-face pair stays strict."""
+        pairs = self._occupied_pairs()
+        strict = {i for pair in pairs if pair not in self.visit_seated for i in pair}
+        strict.update(i for pair in pairs if pair in self.visit_seated
+                      for i in pair if i != self.visit_seated[pair])
+        return strict
+
+    def not_working(self):
+        """Ids whose working is replaced by a conversation: a desk visit only once confirmed,
+        so someone passing behind a colleague at their computer does not stop their work."""
+        return {i for pair in self._occupied_pairs()
+                if pair not in self.visit_seated or pair in self.talking for i in pair}
 
     def vote(self, t, engaged):
         """engaged: {(id, id): bool} for pairs both in view. A pair out of view just ages."""
@@ -155,6 +195,7 @@ class ConversationTracker:
             if not any(yes for _, yes in seen):
                 del self.history[pair]
                 self.talking.pop(pair, None)
+                self.visit_seated.pop(pair, None)
                 continue
             share = sum(yes for _, yes in seen) / len(seen)
             if pair in self.talking:
