@@ -1,46 +1,46 @@
 ---
 /**
- * Landing: the six capabilities, shown once (critique and benchmark, 2026-11-14: the room tour
- * and a second list of six detail cards said the same thing twice and took 42 % of the page).
- * The room tour is the whole explanation, like the reference UKV page's diagram plus one card:
- * each capability acts itself out in the drawn room, and its card carries the status, one
- * sentence, an example line of the list and the score; limits and technical detail sit behind
- * the card's disclosure. The shared facts are stated once, in the lead.
- * Without JavaScript all six cards show, stacked.
+ * "What it notices": the camera world (meta/COMPETITION.md). The six capabilities from
+ * src/content/capabilities plus conversations (logged by default since b7640e8), shown once, as the
+ * room tour: one morning in a drawn room, played by scrolling (RoomTour.astro). Each caption is a
+ * printed row and a name, with its honest status (tested on public video, or not tested yet); what
+ * it uses and where it stops sit behind a disclosure. Few words (jury, 2026-12-03: "chip + title").
  */
 import { getCollection } from 'astro:content';
 import RoomTour from './RoomTour.astro';
+import { tourCaps } from './story/caps';
 
-const caps = (await getCollection('capabilities')).sort((a, b) => a.data.order - b.data.order);
-const tested = caps.filter((c) => c.data.scored !== 'not-scored').length;
+const caps = tourCaps((await getCollection('capabilities')).sort((a, b) => a.data.order - b.data.order));
+const WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten'];
+const count = WORDS[caps.length] ?? String(caps.length);
 ---
-<section class="section section--seam caps" id="capabilities" aria-labelledby="caps-title" data-sx-surface="light">
-  <div class="section__bg" aria-hidden="true">
-    <svg preserveAspectRatio="none">
-      <defs>
-        <pattern id="caps-grid" width="20" height="20" patternUnits="userSpaceOnUse">
-          <path d="M20 0H0V20" fill="none" stroke="rgb(var(--primary-rgb) / 0.05)" stroke-width="0.6" />
-        </pattern>
-      </defs>
-      <rect width="100%" height="100%" fill="url(#caps-grid)" />
-    </svg>
-  </div>
-  <div class="container">
-    <div class="caps__head">
-      <h2 id="caps-title" class="reveal">Six things it tells apart</h2>
-      <p class="lead reveal">
-        Each has its own simple rule and its own limits. {tested} of the {caps.length} have been tested on labelled
-        video; the rest have not been tested yet.
-      </p>
-    </div>
-    <RoomTour caps={caps} />
-  </div>
+<section class="caps grain" id="capabilities" aria-labelledby="caps-title" data-world="camera" data-sx-surface="dark">
+  <header class="caps__head">
+    <h2 id="caps-title" class="caps__title">{count} things it <em>notices.</em></h2>
+  </header>
+  <RoomTour caps={caps} />
 </section>
 
 <style>
-  .caps__head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1rem 3rem; align-items: end; margin-bottom: clamp(1.75rem, 1.4rem + 1.5vw, 2.5rem); }
-  .caps__head .lead { max-width: 46ch; }
-  @media (max-width: 960px) {
-    .caps__head { grid-template-columns: 1fr; }
+  .caps {
+    position: relative; isolation: isolate; overflow: clip;
+    padding-block: var(--section-y-xl) clamp(4rem, 2rem + 6vw, 8rem);
+    background: linear-gradient(180deg, var(--ink-0) 0%, #071019 40%, var(--ink-0) 100%); color: var(--on-ink);
   }
+  /* the scroll-clock fills the section: the room starts at its top edge with the title laid over the
+     room's dark top, and ends with the room's own foot (the scrubber), so there is no band of empty
+     ink above or below it (jury, 2026-12-03: a long page with quiet stretches) */
+  .caps:has(:global(.tour.is-clock)) { padding-block: 0; }
+  .caps:has(:global(.tour.is-clock)) .caps__head { position: absolute; left: 0; right: 0; top: calc(var(--section-y-xl) / 2); z-index: 4; margin: 0 auto; pointer-events: none; }
+  .caps.grain::after { z-index: 0; }
+  /* focus on ink: the light accent (the site's default ring is the dark primary) */
+  .caps :global(:focus-visible) { outline-color: var(--ink-accent); }
+  .caps__head {
+    position: relative; z-index: 1; width: min(100% - 2 * var(--gutter), var(--container-wide)); margin: 0 auto clamp(2rem, 1rem + 3vw, 4rem);
+  }
+  .caps__title {
+    margin: 0; font-family: var(--font-display); font-weight: 400; font-optical-sizing: auto;
+    font-size: var(--fs-h1); line-height: 0.92; letter-spacing: -0.04em; color: #f4f8fb;
+  }
+  .caps__title em { font-style: italic; font-weight: 380; color: var(--ink-accent); }
 </style>

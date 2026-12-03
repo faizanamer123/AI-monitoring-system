@@ -1,0 +1,361 @@
+---
+/**
+ * The hero story's picture (HeroStory.astro). One markup in two uses:
+ *  - variant "stage": the pinned visual on wide screens. Every layer follows --hs-p (0..1), which
+ *    HeroStory's scroll handler sets on the section: the frame (act 1), the photo darkening away as
+ *    the real stick figures draw on and the labels grow into plain words (act 2), then the figures
+ *    flying into printed rows on a paper strip while the frame folds onto it (act 3).
+ *  - variant "panel" with state 1, 2 or 3: a still of that act, for phones, tablets, reduced motion
+ *    and no JavaScript. A panel only carries the layers its act shows.
+ * Geometry is in photo pixels (story.ts). The photo fills the frame's height (object-fit: cover,
+ * right-aligned), and the SVG layers use the same rule (preserveAspectRatio="xMaxYMid slice"), so
+ * boxes and figures stay on the people at every size.
+ */
+import { getImage } from 'astro:assets';
+import type { ImageMetadata } from 'astro';
+import sharp from 'sharp';
+import HudBox from '../HudBox.astro';
+import { photo, SLOTS } from '../../data/photos';
+import { CROP, FIGURES, ROWS, TONE, VIEWBOX, W, anchor, bonePath, type Figure } from './story';
+
+interface Props { variant: 'stage' | 'panel'; state?: 1 | 2 | 3 }
+const { variant, state } = Astro.props;
+const stage = variant === 'stage';
+const has = {
+  photo: stage || state === 1 || state === 2,
+  figures: stage || state === 2,
+  strip: stage || state === 3,
+};
+const shot = photo('hero');
+// the photo is an SVG <image> in the same viewBox as the boxes, so photo, boxes and figures line up
+// exactly in every browser; one 1536 px file for every copy (one download)
+const img = shot ? await getImage({ src: shot, width: 1536, format: 'webp', quality: 80 }) : undefined;
+// the focus pulls (the picture racks into focus as it arrives, and goes soft again in act 2 while the
+// stick figures are drawn sharp): a defocused copy of the photo over it, made here from the photo
+// itself (256 px, blurred, ~2 KB inline, no request). Only its opacity ever changes, on its own layer;
+// a CSS blur would be recomputed on every scroll frame
+const softs = ((globalThis as Record<string, unknown>).__svSoft ??= new Map()) as Map<string, string>;
+async function softOf(src: ImageMetadata | undefined) {
+  const file = (src as (ImageMetadata & { fsPath?: string }) | undefined)?.fsPath;
+  if (!file) return undefined;
+  if (!softs.has(file)) {
+    try {
+      const buf = await sharp(file).resize(256).blur(3.2).webp({ quality: 80 }).toBuffer();
+      softs.set(file, `data:image/webp;base64,${buf.toString('base64')}`);
+    } catch { softs.set(file, ''); }
+  }
+  return softs.get(file) || undefined;
+}
+const soft = has.photo && img ? await softOf(shot) : undefined;
+const alt = stage || state === 1 ? SLOTS.hero.alt : '';
+const cropVars = `--cx:${CROP.x};--cy:${CROP.y};--cw:${CROP.w};--ch:${CROP.h};--pw:${W}`;
+
+// a small figure for each printed row: the same real pose, scaled into a 22 × 30 px glyph
+const glyph = (f: Figure) => {
+  const pad = (f.ext.y2 - f.ext.y1) * 0.06;
+  const vw = f.ext.x2 - f.ext.x1 + pad * 2, vh = f.ext.y2 - f.ext.y1 + pad * 2;
+  const k = 30 / Math.max(vh, (vw * 30) / 22); // px per photo pixel in the glyph
+  return { box: `${f.ext.x1 - pad} ${f.ext.y1 - pad} ${vw} ${vh}`, bone: (1.6 / k).toFixed(1), soft: (5 / k).toFixed(1), ring: (1.4 / k).toFixed(1) };
+};
+const byId = Object.fromEntries(FIGURES.map((f) => [f.id, f]));
+---
+<div class:list={['sv', `sv--${variant}`, state && `sv--s${state}`]} data-sv={variant}>
+  <div class="sv__view" style={cropVars}>
+    {has.photo && (
+      <div class="sv__frame">
+        <svg class="sv__photo" viewBox={VIEWBOX} preserveAspectRatio="xMaxYMid slice" focusable="false" role={alt ? 'img' : undefined} aria-label={alt || undefined} aria-hidden={alt ? undefined : 'true'}>
+          {img && <image href={img.src} x="0" y="0" width={W} height="1024" preserveAspectRatio="none" />}
+          <g class="sv__boxes">{FIGURES.map((f, i) => <HudBox {...f.box} part="box" i={i} />)}</g>
+        </svg>
+        {soft && (
+          <svg class="sv__blur" viewBox={VIEWBOX} preserveAspectRatio="xMaxYMid slice" aria-hidden="true" focusable="false">
+            <image href={soft} x="0" y="0" width={W} height="1024" preserveAspectRatio="none" />
+          </svg>
+        )}
+        <span class="sv__tint"></span>
+        <span class="photo-credit sv__credit">Generated illustration</span>
+      </div>
+    )}
+    {!has.photo && <div class="sv__frame sv__frame--dark"></div>}
+
+    {has.figures && (
+      <svg class="sv__figs" viewBox={VIEWBOX} preserveAspectRatio="xMaxYMid slice" aria-hidden="true" focusable="false">
+        {FIGURES.map((f, i) => (
+          <g class="sv__fig" data-fig={f.id} data-row={f.row} style={`--i:${i};--row:${f.row};--c:${TONE[f.tone].c};--l:${TONE[f.tone].light}`}>
+            <path class="sv__soft" d={bonePath(f)} stroke-width={f.soft} />
+            {f.bones.map(([a, b], j) => <path class="sv__bone" pathLength="1" d={`M${a[0]} ${a[1]}L${b[0]} ${b[1]}`} style={`--j:${j}`} />)}
+            {f.neck && <path class="sv__bone" pathLength="1" d={`M${f.neck[0][0]} ${f.neck[0][1]}L${f.neck[1][0]} ${f.neck[1][1]}`} style={`--j:${f.bones.length}`} />}
+            <circle class="sv__head" cx={f.head.x} cy={f.head.y} r={f.head.r} />
+            {f.joints.map(([x, y], jj) => <circle class="sv__joint" cx={x} cy={y} r="4.4" style={`--jj:${jj}`} />)}
+          </g>
+        ))}
+      </svg>
+    )}
+
+    {has.photo && (
+      <ul class="sv__chips" aria-hidden="true">
+        {FIGURES.map((f) => {
+          // P7 stands at the right edge: its label lines up with the box's right side instead
+          // P7 walks at the right edge: its label grows leftward, so it slides left as the words appear
+          const right = f.box.x + f.box.w > W - 160;
+          const a = anchor(f.box.x, f.box.y);
+          return (
+            <li class:list={['sv__chip', { 'sv__chip--r': right }]} style={`--ax:${a.ax};--ay:${a.ay};--c:${TONE[f.tone].c};--l:${TONE[f.tone].light};--idw:calc(${f.id.length}ch + 34px)`}>
+              <i></i><b>{f.id}</b><span>&nbsp;{f.words}</span>
+            </li>
+          );
+        })}
+      </ul>
+    )}
+
+    {(stage || state === 1) && (
+      <>
+        <i class="sv__vf sv__vf--tl"></i><i class="sv__vf sv__vf--tr"></i><i class="sv__vf sv__vf--bl"></i><i class="sv__vf sv__vf--br"></i>
+        <p class="sv__hud" aria-hidden="true">
+          <span class="sv__cam"><i></i>camera0</span>
+          <span class="sv__acts"><b class="sv__act sv__act--1">01</b><b class="sv__act sv__act--2">02</b><b class="sv__act sv__act--3">03</b><span class="sv__bar"></span></span>
+        </p>
+      </>
+    )}
+
+    {has.strip && (
+      <div class:list={['sv__strip', { 'lock-on is-locked': !stage }]}>
+        <p class="sv__strip-head"><span>Example log</span><span class="sv__id">camera0</span></p>
+        <ol class="sv__rows">
+          {ROWS.map((r, k) => {
+            const f = byId[r.id];
+            const g = glyph(f);
+            return (
+              <li class="sv__row" style={`--r:${k};--c:${TONE[f.tone].c}`}>
+                <svg class="sv__glyph" data-glyph={r.id} data-row={k} viewBox={g.box} preserveAspectRatio="xMidYMax meet" aria-hidden="true" focusable="false">
+                  <path d={bonePath(f)} stroke-width={g.soft} stroke-opacity="0.22" />
+                  <path d={bonePath(f)} stroke-width={g.bone} />
+                  <circle cx={f.head.x} cy={f.head.y} r={f.head.r} stroke-width={g.ring} />
+                </svg>
+                <time>{r.time}</time>
+                <b>{r.id}</b>
+                <span>{r.what}</span>
+                {'moment' in r && r.moment ? <i class={`moment-glyph ${r.moment}`} aria-hidden="true"></i> : <i></i>}
+              </li>
+            );
+          })}
+        </ol>
+      </div>
+    )}
+  </div>
+</div>
+
+<style>
+  /* the story's one number, 0..1 across the three acts; registered so a still panel can play it */
+  @property --hs-p { syntax: '<number>'; inherits: true; initial-value: 0; }
+
+  .sv {
+    --s: calc(var(--hs-p) * 2); /* 0 = act 1, 1 = act 2, 2 = act 3 */
+    --k-dim: clamp(0, calc((var(--s) - 0.2) / 0.55), 1);   /* the photo darkens away */
+    --k-words: clamp(0, calc((var(--s) - 0.7) / 0.24), 1); /* labels grow into plain words */
+    --k-out: clamp(0, calc((var(--s) - 1.12) / 0.24), 1);  /* boxes and labels leave, the photo is gone */
+    --k-fold: clamp(0, calc((var(--s) - 1.26) / 0.36), 1); /* the frame folds onto the paper strip */
+    --k-strip: clamp(0, calc((var(--s) - 1.32) / 0.28), 1); /* the strip feeds out */
+    position: relative; color: var(--on-ink);
+  }
+  .sv--s1 { --hs-p: 0; }
+  .sv--s2 { --hs-p: 0.5; }
+  .sv--s3, .sv.is-measuring { --hs-p: 1; }
+
+  .sv__view { position: relative; container-type: size; width: 100%; height: 100%; }
+  .sv--panel:not(.sv--s3) .sv__view { aspect-ratio: 5 / 4; height: auto; }
+
+  /* ---------------------------------------------------------------- the frame (act 1) */
+  .sv__frame {
+    position: absolute; inset: 0; overflow: hidden; border-radius: var(--r); background: #0b1420;
+    box-shadow: 0 0 0 1px rgb(255 255 255 / 0.08), 0 50px 120px -40px rgb(0 0 0 / 0.85);
+    clip-path: inset(calc(var(--k-fold) * var(--st-t, 0px)) calc(var(--k-fold) * var(--st-r, 0px)) calc(var(--k-fold) * var(--st-b, 0px)) calc(var(--k-fold) * var(--st-l, 0px)) round var(--r));
+  }
+  /* the photo covers the frame the way the SVG layers do (viewBox = the crop, xMaxYMid slice):
+     k = screen px per photo px, the crop's right edge on the frame's right, its middle on the middle */
+  /* the labels follow the same mapping in CSS: k = screen px per photo px */
+  .sv__chips { --k: max(100cqw / var(--cw), 100cqh / var(--ch)); }
+  .sv__photo, .sv__figs { position: absolute; inset: 0; width: 100%; height: 100%; }
+  /* above the paper strip: in act 3 each figure is seen flying into its row and becoming its glyph
+     (under the strip, the paper hid them and they seemed to fade) */
+  .sv__figs { overflow: visible; z-index: 3; }
+  .sv__boxes { opacity: calc(1 - var(--k-dim) * 0.45 - var(--k-out) * 0.55); }
+  /* the focus pull of act 2: the defocused copy comes up as the photo darkens, so the boxes go soft
+     with the picture and only the stick figures stay sharp. With it over them the boxes need no fade
+     of their own, and the photo's layer is never repainted while the story scrolls */
+  .sv__blur { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; opacity: var(--k-dim); will-change: opacity; }
+  .sv__frame:has(.sv__blur) .sv__boxes { opacity: 1; }
+  /* the darkening: ink over the photo, with the screens' light left in the middle */
+  .sv__tint {
+    position: absolute; inset: 0; pointer-events: none;
+    background: radial-gradient(70% 60% at 62% 55%, rgb(10 22 34 / 0.86), rgb(5 9 15 / 0.97));
+    opacity: calc(var(--k-dim) * 0.86 + var(--k-out) * 0.14); will-change: opacity;
+  }
+  .sv__credit { left: 0.75rem; right: auto; bottom: 0.75rem; opacity: calc(1 - var(--k-out)); }
+
+  /* ---------------------------------------------------------------- the figures (act 2) */
+  .sv__fig {
+    /* each figure lands on its row while that row is being typed */
+    --land: calc(1.5 + var(--row) * 0.13);
+    --k-fly: clamp(0, calc((var(--s) - var(--land) + 0.42) / 0.42), 1);
+    --k-gone: clamp(0, calc((var(--s) - var(--land)) / 0.07), 1);
+    transform-box: fill-box; transform-origin: 50% 50%;
+    transform: translate(calc(var(--k-fly) * var(--fx, 0) * 1px), calc(var(--k-fly) * var(--fy, 0) * 1px)) scale(calc(1 - var(--k-fly) * (1 - var(--fs, 1))));
+    opacity: calc(1 - var(--k-gone));
+  }
+  .sv__fig * { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+  /* act 2 reads as the model works: the points lock on first, then the bones join them, then the
+     soft body fills in, one person after another */
+  .sv__fig { --k-body: clamp(0, calc((var(--s) - 0.74 - var(--i) * 0.08) / 0.22), 1); }
+  .sv__soft { stroke: var(--c); stroke-opacity: 0.3; opacity: var(--k-body); }
+  .sv__bone {
+    --k-bone: clamp(0, calc((var(--s) - 0.5 - var(--i) * 0.08 - var(--j) * 0.018) / 0.2), 1);
+    /* light on the dark photo; the person's colour as it flies onto the white paper */
+    stroke: color-mix(in srgb, var(--c) calc(var(--k-fly) * 100%), #eef4f8); stroke-width: 3.2; stroke-dasharray: 1 1; stroke-dashoffset: calc(1 - var(--k-bone));
+  }
+  .sv__joint, .sv__head {
+    --k-pt: clamp(0, calc((var(--s) - 0.34 - var(--i) * 0.08 - var(--jj, 0) * 0.01) / 0.1), 1);
+    transform-box: fill-box; transform-origin: 50% 50%; transform: scale(calc(1.9 - 0.9 * var(--k-pt))); opacity: var(--k-pt);
+  }
+  .sv__head { fill: var(--c); fill-opacity: 0.22; stroke: color-mix(in srgb, var(--c) calc(var(--k-fly) * 100%), #eef4f8); stroke-width: 2.6; }
+  .sv__joint { fill: var(--l); stroke: #05090f; stroke-width: 2.4; }
+
+  /* ---------------------------------------------------------------- the labels: an id in act 1, plain words in act 2 */
+  .sv__chips { position: absolute; inset: 0; margin: 0; padding: 0; list-style: none; pointer-events: none; }
+  .sv__chip {
+    position: absolute; top: calc(50cqh + var(--ay) * var(--k)); left: max(6px, calc(100cqw - var(--ax) * var(--k)));
+    display: flex; align-items: center; height: 26px; padding: 0 10px 0 22px; border-radius: var(--r); white-space: nowrap;
+    font-family: var(--font-mono); font-size: var(--fs-label); line-height: 1; color: #fff;
+    background: rgb(5 9 15 / 0.86); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 85%, transparent);
+    transform: translateY(calc(-100% - 7px));
+    clip-path: inset(-1px calc((1 - var(--k-words)) * (100% - var(--idw))) -1px 0 round var(--r));
+    opacity: calc(1 - var(--k-out));
+  }
+  .sv__chip--r { translate: calc(var(--k-words) * -1 * (100% - var(--idw))) 0; }
+  .sv__chip i { position: absolute; left: 9px; top: 50%; width: 7px; height: 7px; margin-top: -3.5px; border-radius: 50%; background: var(--c); }
+  .sv__chip b { color: var(--l); font-weight: 650; }
+  .sv__chip span { opacity: var(--k-words); }
+
+  /* ---------------------------------------------------------------- the paper strip (act 3) */
+  /* centred on the stage only: the build's minifier drops a later `translate: none / 0 0`
+     override, so the act-3 still (in flow) must never get this translate in the first place */
+  .sv--stage .sv__strip { position: absolute; left: 50%; top: 50%; translate: -50% -50%; }
+  .sv__strip {
+    width: min(84%, 32rem);
+    padding: 1.1rem 1.35rem 0.6rem; background: var(--sheet); color: var(--text); border-radius: var(--r);
+    box-shadow: 0 1px 0 rgb(255 255 255 / 0.6) inset, 0 40px 80px -30px rgb(0 0 0 / 0.75);
+    clip-path: inset(0 0 calc((1 - var(--k-strip)) * 100%) 0 round var(--r));
+    transform: translateY(calc((1 - var(--k-strip)) * -14px));
+    --lock-color: var(--ink-accent); --lock-gap: 12px; --lock-arm: 18px; --lock-w: 2px;
+  }
+  .sv__strip-head {
+    display: flex; justify-content: space-between; gap: 1rem; padding-bottom: 0.7rem; border-bottom: 1px solid var(--text);
+    font-family: var(--font-mono); font-size: 12px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted);
+  }
+  .sv__strip-head .sv__id { text-transform: none; letter-spacing: 0.02em; }
+  .sv__rows { margin: 0; padding: 0; list-style: none; }
+  .sv__row {
+    /* rows type one after another across most of act 3's scroll, not in a burst at its end */
+    --k-row: clamp(0, calc((var(--s) - 1.4 - var(--r) * 0.13) / 0.2), 1);
+    display: grid; grid-template-columns: 22px 5.2ch 2.6ch minmax(0, 1fr) 12px; align-items: center; gap: 0 1ch;
+    padding: 0.5rem 0; border-bottom: 1px solid var(--paper-line);
+    font-family: var(--font-mono); font-size: 15px; line-height: 1.4; color: var(--text); font-variant-numeric: tabular-nums;
+    clip-path: inset(-2px calc((1 - var(--k-row)) * 100%) -2px 0);
+  }
+  .sv__row:last-child { border-bottom: 0; }
+  .sv__row time { color: var(--muted); }
+  .sv__row b { font-weight: 650; }
+  .sv__row .moment-glyph { width: 11px; height: 11px; background: var(--amber); justify-self: end; }
+  .sv__glyph { width: 22px; height: 30px; overflow: visible; }
+  .sv__glyph :is(path, circle) { fill: none; stroke: var(--c); stroke-linecap: round; stroke-linejoin: round; }
+  .sv__glyph circle { fill: color-mix(in srgb, var(--c) 18%, transparent); }
+
+  /* ---------------------------------------------------------------- the stage's furniture */
+  .sv__vf { position: absolute; width: 22px; height: 22px; border: 0 solid var(--ink-accent); opacity: 0.75; pointer-events: none; }
+  .sv__vf--tl { left: -12px; top: -12px; border-width: 2px 0 0 2px; transform: translate(calc(var(--k-fold) * var(--st-l, 0px)), calc(var(--k-fold) * var(--st-t, 0px))); }
+  .sv__vf--tr { right: -12px; top: -12px; border-width: 2px 2px 0 0; transform: translate(calc(var(--k-fold) * -1 * var(--st-r, 0px)), calc(var(--k-fold) * var(--st-t, 0px))); }
+  .sv__vf--bl { left: -12px; bottom: -12px; border-width: 0 0 2px 2px; transform: translate(calc(var(--k-fold) * var(--st-l, 0px)), calc(var(--k-fold) * -1 * var(--st-b, 0px))); }
+  .sv__vf--br { right: -12px; bottom: -12px; border-width: 0 2px 2px 0; transform: translate(calc(var(--k-fold) * -1 * var(--st-r, 0px)), calc(var(--k-fold) * -1 * var(--st-b, 0px))); }
+  .sv__hud {
+    position: absolute; left: 0; right: 0; bottom: calc(100% + 14px); display: flex; justify-content: space-between; align-items: center; margin: 0;
+    font-family: var(--font-mono); font-size: 12px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: var(--on-ink-muted);
+  }
+  .sv__cam { display: inline-flex; align-items: center; gap: 0.5rem; text-transform: none; letter-spacing: 0.02em; }
+  .sv__cam i { width: 6px; height: 6px; border-radius: 50%; background: var(--ink-accent); box-shadow: 0 0 0 4px rgb(156 201 236 / 0.14); }
+  .sv__acts { position: relative; display: inline-flex; gap: 2.4rem; padding-bottom: 6px; }
+  .sv__act { font-weight: 500; color: #fff; }
+  .sv__act--1 { opacity: calc(1 - min(1, var(--s)) * 0.46); }
+  .sv__act--2 { opacity: calc(1 - min(1, max(var(--s) - 1, 1 - var(--s))) * 0.46); }
+  .sv__act--3 { opacity: calc(1 - min(1, max(0, 2 - var(--s))) * 0.46); }
+  .sv__bar { position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: rgb(255 255 255 / 0.16); }
+  .sv__bar::after { content: ''; position: absolute; inset: 0; background: var(--ink-accent); transform-origin: left; transform: scaleX(var(--hs-p)); }
+
+  /* ---------------------------------------------------------------- the stills */
+  .sv--panel .sv__frame { box-shadow: 0 0 0 1px rgb(255 255 255 / 0.08), 0 30px 70px -30px rgb(0 0 0 / 0.8); }
+  /* act 1's still carries the stage's corners and camera line only where it stands in for the
+     pinned stage (HeroStory shows them there); as a plain still it has none */
+  .sv--s1 :is(.sv__vf, .sv__hud) { display: none; }
+  /* act 3 as a still: the strip on the dark desk it was printed on */
+  .sv--s3 .sv__view { container-type: normal; height: auto; padding: clamp(2.5rem, 6vw, 4.5rem) clamp(1.25rem, 6vw, 4rem); }
+  .sv--s3 .sv__frame--dark { background: radial-gradient(80% 70% at 50% 45%, #0f2132, #070d15); }
+  .sv--s3 .sv__strip { position: relative; transform: none; margin-inline: auto; width: min(100%, 32rem); clip-path: none; }
+
+  /* the pinned film ends on the receipt, the payoff of the three acts: it takes the stage's full
+     width and its rows are typed at heading size (--fs-h3, scaled down with a narrow stage) */
+  .sv--stage .sv__strip { width: 94%; padding: 1.6rem 2rem 0.9rem; }
+  .sv--stage .sv__strip-head { padding-bottom: 0.95rem; }
+  .sv--stage .sv__row { font-size: min(var(--fs-h3), 3.7cqw); padding: 0.8rem 0; grid-template-columns: 2.2em 5.2ch 2.6ch minmax(0, 1fr) 0.55em; gap: 0 1.1ch; }
+  .sv--stage .sv__glyph { width: 1.3em; height: 1.75em; }
+  .sv--stage .sv__row .moment-glyph { width: 0.55em; height: 0.55em; }
+
+  /* wide screens: act 3's still is printed about as large as the film's last frame, so a full-page
+     capture (which shows the stills) ends the hero on the same receipt the reader saw */
+  @media (min-width: 1024px) {
+    .sv--s3 .sv__strip { width: min(100%, 44rem); padding: 1.5rem 1.85rem 0.85rem; }
+    .sv--s3 .sv__row { font-size: var(--fs-lead); padding: 0.7rem 0; grid-template-columns: 1.7em 5.2ch 2.6ch minmax(0, 1fr) 0.55em; gap: 0 1.1ch; }
+    .sv--s3 .sv__glyph { width: 1.25em; height: 1.7em; }
+    .sv--s3 .sv__row .moment-glyph { width: 0.55em; height: 0.55em; }
+  }
+
+  /* phones: labels at this size would be tiny, so act 2 lists them in words below the picture */
+  @media (max-width: 599px) {
+    .sv--panel .sv__chips { display: none; }
+    .sv--panel:not(.sv--s3) .sv__view { aspect-ratio: 1; }
+    .sv__credit { font-size: 0.75rem; }
+    .sv__row { font-size: 14px; grid-template-columns: 20px 5.2ch 2.6ch minmax(0, 1fr) 11px; gap: 0 0.8ch; }
+    .sv--s3 .sv__view { padding: 2.25rem 1rem; }
+    .sv__strip { padding: 1rem 1rem 0.5rem; }
+  }
+
+  /* a still plays once as it comes into view (HeroStory adds .is-playing; its resting state is the
+     finished act, so nothing is hidden if the script never runs) */
+  @media (prefers-reduced-motion: no-preference) {
+    .sv--s2.is-playing { animation: sv-play-2 1700ms var(--ease-lock) both; }
+    .sv--s3.is-playing { animation: sv-play-3 1500ms cubic-bezier(0.3, 0.6, 0.3, 1) both; }
+
+    /* arrival of the first picture, as the load intro opens: the camera finds the room. The picture
+       racks into focus (the defocused copy fades out while the image settles from a slight lens
+       breathing), the viewfinder corners close in, each box locks on, then its label snaps on. Only
+       opacity and transforms, which keep running while the page's scripts start; only `backwards`
+       fills, so the scroll-driven values take over the moment each arrival ends. */
+    :is(.sv--stage, .sv--s1) :is(.sv__photo, .sv__blur) { transform-origin: 62% 55%; animation: sv-breathe 1400ms var(--ease-lock) backwards; animation-delay: calc(var(--pl-wait) + 60ms); }
+    :is(.sv--stage, .sv--s1) .sv__blur {
+      animation: sv-breathe 1400ms var(--ease-lock) backwards, sv-focus 1100ms cubic-bezier(0.55, 0, 0.15, 1) backwards;
+      animation-delay: calc(var(--pl-wait) + 60ms);
+    }
+    :is(.sv--stage, .sv--s1) .sv__boxes :global(.hud-box) { transform-box: fill-box; transform-origin: 50% 50%; animation: sv-box 700ms var(--ease-lock) backwards; animation-delay: calc(var(--pl-wait) + 560ms + var(--i) * 140ms); }
+    :is(.sv--stage, .sv--s1) .sv__chip { animation: sv-chip 420ms var(--ease-lock) backwards; animation-delay: calc(var(--pl-wait) + 860ms + var(--n, 0) * 140ms); }
+    .sv__chip:nth-child(2) { --n: 1; }
+    .sv__chip:nth-child(3) { --n: 2; }
+    :is(.sv--stage, .sv--s1) :is(.sv__vf, .sv__hud) { animation: sv-vf 900ms var(--ease-lock) backwards; animation-delay: calc(var(--pl-wait) + 200ms); }
+  }
+  .sv__vf--tl { --vx: -1; --vy: -1; } .sv__vf--tr { --vx: 1; --vy: -1; } .sv__vf--bl { --vx: -1; --vy: 1; } .sv__vf--br { --vx: 1; --vy: 1; }
+  @keyframes sv-play-2 { from { --hs-p: 0.2; } to { --hs-p: 0.5; } }
+  @keyframes sv-play-3 { from { --hs-p: 0.72; } to { --hs-p: 1; } }
+  /* each runs to the resting value: the focus the story sets, the image at its size */
+  @keyframes sv-focus { from { opacity: 1; } }
+  @keyframes sv-breathe { from { transform: scale(1.035); } }
+  @keyframes sv-box { from { opacity: 0; transform: scale(1.14); } to { opacity: 1; transform: none; } }
+  @keyframes sv-chip { from { filter: opacity(0); scale: 0.9; } to { filter: none; scale: 1; } }
+  @keyframes sv-vf { from { filter: opacity(0); translate: calc(var(--vx, 0) * 18px) calc(var(--vy, 0) * 18px); } to { filter: none; translate: 0 0; } }
+</style>

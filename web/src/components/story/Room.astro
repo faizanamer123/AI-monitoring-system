@@ -1,0 +1,304 @@
+---
+/**
+ * The drawn room for the tour: an office at dusk as the monitor's camera sees it from high on the
+ * front wall, in one-point perspective (1200 x 600 user units), drawn in a fine architectural line
+ * (award research, 2026-12-02): hairline structure, a door swing and a marked door zone, a marked
+ * seat, dimension ticks. Light comes from the window, the corridor and the screens; everyone casts a
+ * soft shadow. People are the monitor's COCO-17 bodies (story/room.ts): a translucent volume with
+ * the skeleton on top.
+ *
+ * Who is in focus is set from outside with inherited custom properties, and the drawing is only
+ * ever shown through <use> (RoomTour's camera plates and still frames): --on-p7: 1 lights P7,
+ * --tn-p7 gives its colour, --lk-p7: 1 locks its box; --on-link draws the conversation line and
+ * --on-zone marks the door zone. Each person, box and mark has an id, so a scene's plate can draw
+ * just its own people over the neutral room. Nothing in here changes after load: an attribute
+ * change inside a referenced drawing makes the browser rebuild every <use> copy of it (jury,
+ * 2026-12-03: 80-100 ms frames at each scene change). Labels are HTML in RoomTour (12 px or more).
+ * Decorative: the tour's captions carry the words.
+ */
+import { BOXES, CAST, LINK, S, figure, lock, shadow } from './room';
+
+const f = (n: number) => n.toFixed(1);
+const VP = [600, 110];
+const WALL = { x1: 150, x2: 1050, top: 30, base: 262 };
+const seam = (x: number, y: number, toX: number) => VP[1] + (toX - VP[0]) * ((y - VP[1]) / (x - VP[0]));
+const LT = seam(WALL.x1, WALL.top, 0), LB = seam(WALL.x1, WALL.base, 0);
+const RT = seam(WALL.x2, WALL.top, 1200), RB = seam(WALL.x2, WALL.base, 1200);
+// floor lines running to the vanishing point, and depth lines closer together further back
+const boards = Array.from({ length: 23 }, (_, i) => {
+  const bx = WALL.x1 - 300 + i * 75;
+  const k = (600 - VP[1]) / (WALL.base - VP[1]);
+  return `M${f(bx)} ${WALL.base}L${f(VP[0] + (bx - VP[0]) * k)} 600`;
+}).join('');
+const rails = [280, 306, 340, 386, 450, 540].map((y) => `M0 ${y}H1200`).join('');
+
+// the city through the window: blocks drawn in outline, a few lit windows (seeded: same every build)
+let seed = 11;
+const rnd = () => { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; };
+const far: string[] = [], near: string[] = [], lit: [number, number][] = [];
+for (let x = 728; x < 1032;) {
+  const w = 14 + Math.round(rnd() * 24), h = 34 + Math.round(rnd() * 84);
+  far.push(`M${x} 224V${224 - h}h${w}V224`);
+  x += w + 3;
+}
+for (let x = 724; x < 1032;) {
+  const w = 22 + Math.round(rnd() * 32), h = 16 + Math.round(rnd() * 58);
+  near.push(`M${x} 224V${224 - h}h${w}V224`);
+  for (let k = 0; k < 3; k++) if (rnd() > 0.5) lit.push([x + 4 + rnd() * (w - 8), 224 - h + 6 + rnd() * (h - 12)]);
+  x += w + 4;
+}
+const p3 = CAST.p3sit;
+---
+<svg class="room" viewBox="0 0 1200 600" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false" data-room>
+  <defs>
+    <linearGradient id="rm-wallfill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9cc9ec" stop-opacity="0.07" /><stop offset="1" stop-color="#9cc9ec" stop-opacity="0.025" /></linearGradient>
+    <linearGradient id="rm-floorfill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9cc9ec" stop-opacity="0.05" /><stop offset="0.6" stop-color="#9cc9ec" stop-opacity="0.01" /><stop offset="1" stop-color="#9cc9ec" stop-opacity="0" /></linearGradient>
+    <linearGradient id="rm-sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#14304f" /><stop offset="0.6" stop-color="#2b5a80" /><stop offset="1" stop-color="#6f9fc0" />
+    </linearGradient>
+    <linearGradient id="rm-corridor" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e2f0fa" /><stop offset="1" stop-color="#9dc0da" /></linearGradient>
+    <linearGradient id="rm-pool-win" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8fbcdc" stop-opacity="0.16" /><stop offset="1" stop-color="#8fbcdc" stop-opacity="0" /></linearGradient>
+    <linearGradient id="rm-pool-door" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#dbeefa" stop-opacity="0.22" /><stop offset="1" stop-color="#dbeefa" stop-opacity="0" /></linearGradient>
+    <radialGradient id="rm-halo" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#cfe6f7" stop-opacity="0.22" /><stop offset="1" stop-color="#cfe6f7" stop-opacity="0" /></radialGradient>
+    <radialGradient id="rm-glow" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#8fdcff" stop-opacity="0.3" /><stop offset="0.5" stop-color="#5fb8f0" stop-opacity="0.09" /><stop offset="1" stop-color="#5fb8f0" stop-opacity="0" /></radialGradient>
+    <radialGradient id="rm-phone-glow" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#d9c6ff" stop-opacity="0.42" /><stop offset="1" stop-color="#b9a2ff" stop-opacity="0" /></radialGradient>
+    <radialGradient id="rm-shadow" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#000" stop-opacity="0.75" /><stop offset="1" stop-color="#000" stop-opacity="0" /></radialGradient>
+    <linearGradient id="rm-screen" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3f86b8" /><stop offset="1" stop-color="#1c4a70" /></linearGradient>
+    <clipPath id="rm-glass"><rect x="728" y="72" width="304" height="152" /></clipPath>
+  </defs>
+
+  <g id="rm-world">
+  <!-- the drawing in parts, in paint order, so a plate can draw the neutral room from <use>s of its
+       parts and hold one person still or set them acting without touching the rest -->
+  <g id="rm-a1">
+    <!-- the planes, barely tinted, so the room has depth -->
+    <rect x={WALL.x1} y={WALL.top} width={WALL.x2 - WALL.x1} height={WALL.base - WALL.top} fill="url(#rm-wallfill)" />
+    <path d={`M0 ${f(LB)}L${WALL.x1} ${WALL.base}H${WALL.x2}L1200 ${f(RB)}V600H0z`} fill="url(#rm-floorfill)" />
+    <g class="rm-ln rm-ln--faint"><path d={boards} /><path d={rails} /></g>
+    <g class="rm-ln">
+      <path d={`M${WALL.x1} ${WALL.top}H${WALL.x2}V${WALL.base}H${WALL.x1}z`} />
+      <path d={`M${WALL.x1} ${WALL.top}L0 ${f(LT)}M${WALL.x2} ${WALL.top}L1200 ${f(RT)}M${WALL.x1} ${WALL.base}L0 ${f(LB)}M${WALL.x2} ${WALL.base}L1200 ${f(RB)}`} />
+    </g>
+    <path class="rm-ln rm-ln--soft" d={`M${WALL.x1} ${WALL.base - 8}H${WALL.x2}`} />
+
+    <!-- downlights, each washing the wall below it -->
+    {[330, 600, 870].map((x) => (
+      <>
+        <ellipse cx={x} cy={44} rx={96} ry={120} fill="url(#rm-halo)" />
+        <ellipse class="rm-ln" cx={x} cy={21} rx={18} ry={3} />
+      </>
+    ))}
+
+    <!-- the window: a city at dusk, the room's main light -->
+    <g class="rm-window">
+      <rect x="728" y="72" width="304" height="152" fill="url(#rm-sky)" opacity="0.8" />
+      <g clip-path="url(#rm-glass)">
+        <path class="rm-city rm-city--far" d={far.join('')} />
+        <path class="rm-city" d={near.join('')} />
+        <g class="rm-lit">{lit.map(([x, y], i) => <rect x={f(x)} y={f(y)} width="2.4" height="3.2" class:list={[i % 4 === 0 && 'rm-tw']} style={`--d:${((i * 1.3) % 5).toFixed(1)}s`} />)}</g>
+      </g>
+      <g class="rm-ln rm-ln--strong">
+        <rect x="716" y="62" width="328" height="172" />
+        <rect x="728" y="72" width="304" height="152" />
+        <path d="M880 72v152M728 148h304M708 234h344M708 240h344" />
+      </g>
+      <!-- a dimension line beside the window -->
+      <path class="rm-ln rm-ln--soft" d="M1062 62v172M1056 62h12M1056 234h12" />
+    </g>
+    <path d="M728 262H1032L1170 520H618z" fill="url(#rm-pool-win)" />
+
+    <!-- enter / exit: the doorway lit from the corridor, its swing, and the zone the monitor marks -->
+    <g class="rm-door">
+      <rect x="172" y="106" width="88" height="156" fill="url(#rm-corridor)" opacity="0.92" />
+      <path class="rm-ln rm-ln--ink" d="M172 214H260M190 214L172 262M242 214L260 262M200 214V122M232 214V122M196 128h40" />
+      <g class="rm-ln rm-ln--strong">
+        <path d="M164 262V98H268V262M172 262V106H260V262" />
+        <path d="M172 106L148 96V272L172 262" />
+      </g>
+      <path class="rm-ln rm-ln--soft" d="M260 262A92 30 0 0 1 150 289" stroke-dasharray="4 5" />
+      <path class="rm-ln rm-ln--soft" d="M164 84h104M164 79v10M268 79v10" />
+      <path d="M172 262H260L328 420H98z" fill="url(#rm-pool-door)" />
+      <g class="rm-zone" id="rm-zone">
+        <rect x="134" y="92" width="146" height="186" />
+        <path d="M134 108v-16h16M264 92h16v16M280 262v16h-16M150 278h-16v-16" />
+      </g>
+    </g>
+
+    <!-- plants, in outline -->
+    <g class="rm-ln rm-plant">
+      <path d="M1066 262l4-28h20l4 28z" />
+      <path d="M1079 234c-8-30-30-46-46-52 20 0 36 14 46 40 2-26 8-54 26-70-8 22-12 46-12 72 8-20 22-34 40-38-16 12-26 30-30 52" />
+      <path d="M288 262l3-20h16l3 20z" />
+      <path d="M298 242c-4-20-16-31-27-35 13 0 24 9 27 26 2-16 6-33 17-44-6 15-8 30-8 46 6-11 13-18 24-22-9 7-17 18-19 31" />
+    </g>
+
+    <!-- P5 by the window, on a call -->
+    <g class="rm-shadow" set:html={shadow(990, 300, S.p5)} />
+  </g>
+    <g class="rm-who rm-who--p5" id="rm-who-p5">
+      <g set:html={figure(CAST.p5)} />
+      <rect class="rm-phone" x={f(CAST.p5.pts[9][0] - 3)} y={f(CAST.p5.pts[9][1] - 10)} width="7" height="13" rx="1.5" />
+    </g>
+
+    <!-- the pair at a high table -->
+  <g id="rm-a2">
+    <g class="rm-shadow" set:html={shadow(470, 318, S.pair) + shadow(556, 318, S.pair) + shadow(513, 318, 0.7)} />
+    <g class="rm-ln rm-ln--strong rm-table">
+      <ellipse cx="513" cy="251" rx="30" ry="6.5" />
+      <path d="M513 257.5V318M499 318h28" />
+    </g>
+  </g>
+    <g class="rm-who rm-who--p1" id="rm-who-p1">
+      <g class="rm-pose rm-pose--talk" set:html={figure(CAST.p1)} />
+      <g class="rm-pose rm-pose--talk2" set:html={figure(CAST.p1b)} />
+    </g>
+    <g class="rm-who rm-who--p2" id="rm-who-p2"><g set:html={figure(CAST.p2)} /></g>
+    <path class="rm-link" id="rm-link" pathLength="1" d={LINK.d} />
+
+    <!-- P3: a marked seat, the chair, the desk and the screen -->
+  <g id="rm-a3">
+    <g class="rm-shadow" set:html={shadow(700, 352, S.p3, 1.1) + shadow(812, 352, S.p3, 2.7)} />
+    <g class="rm-seat">
+      <ellipse cx="690" cy="352" rx="48" ry="9" />
+      <path d="M684 352h12M690 347v10" />
+    </g>
+    <g class="rm-ln rm-ln--strong rm-chair">
+      <path d="M664 254h10v62h-10z" />
+      <path d="M660 312h56l4 9h-60z" />
+      <path d="M690 321v24M664 352l26-7 26 7" />
+      <circle cx="664" cy="354" r="3" /><circle cx="716" cy="354" r="3" />
+    </g>
+  </g>
+    <g class="rm-who rm-who--p3" id="rm-who-p3">
+      <g class="rm-pose rm-pose--stand" set:html={figure(CAST.p3stand)} />
+      <g class="rm-pose rm-pose--low" set:html={figure(CAST.p3low)} />
+      <g class="rm-pose rm-pose--sit" set:html={figure(p3)} />
+    </g>
+  <g id="rm-a4">
+    <g class="rm-desk">
+      <ellipse class="rm-glow" cx="796" cy="258" rx="140" ry="82" fill="url(#rm-glow)" />
+      <path d="M770 216L838 209V266L770 271z" fill="url(#rm-screen)" class="rm-screen" />
+      <g class="rm-ln rm-ln--strong">
+        <path d="M712 290H904L896 300H720zM724 300V356M896 300V356M884 300V340" />
+        <path d="M766 212L842 204V270L766 276z" />
+        <path d="M806 270v19M790 289h32M736 287l30-3h12l-30 3" />
+      </g>
+      <path class="rm-type rm-type--1" d="M778 226L812 223" pathLength="1" />
+      <path class="rm-type rm-type--2" d="M778 236L828 232" pathLength="1" />
+      <path class="rm-type rm-type--3" d="M778 246L806 244" pathLength="1" />
+      <path class="rm-type rm-type--4" d="M778 256L820 253" pathLength="1" />
+    </g>
+
+    <!-- P4, on their phone -->
+    <g class="rm-shadow" set:html={shadow(1100, 372, S.p4)} />
+  </g>
+    <g class="rm-who rm-who--p4" id="rm-who-p4">
+      <ellipse class="rm-phone-glow" cx={f(CAST.p4.pts[9][0])} cy={f(CAST.p4.pts[9][1] - 20)} rx="36" ry="44" fill="url(#rm-phone-glow)" />
+      <g set:html={figure(CAST.p4)} />
+      <rect class="rm-phone" x={f((CAST.p4.pts[9][0] + CAST.p4.pts[10][0]) / 2 - 6)} y={f(CAST.p4.pts[9][1] - 14)} width="12" height="18" rx="2" />
+    </g>
+
+    <!-- P7: comes in through the door and walks into the room (its box travels with it) -->
+    <g class="rm-walker" id="rm-walker">
+      <g class="rm-shadow" set:html={shadow(330, 388, S.p7)} />
+      <g class="rm-who rm-who--p7">
+        <g class="rm-pose rm-pose--a" set:html={figure(CAST.p7a)} />
+        <g class="rm-pose rm-pose--b" set:html={figure(CAST.p7b)} />
+      </g>
+      <g set:html={lock(BOXES.p7, 'p7')} />
+    </g>
+
+    <!-- the tracker's box on everyone else -->
+    {(['p1', 'p2', 'p3', 'p3work', 'p4', 'p5'] as const).map((k) => <g id={`rm-lock-${k}`} set:html={lock(BOXES[k], k)} />)}
+  </g>
+</svg>
+
+<style>
+  .room { display: block; width: 100%; height: 100%; overflow: hidden; }
+
+  /* the line: hairlines at any zoom */
+  .rm-ln, .rm-ln :global(*) { fill: none; stroke: #9cc9ec; stroke-opacity: 0.3; stroke-width: 1; vector-effect: non-scaling-stroke; stroke-linecap: round; stroke-linejoin: round; }
+  .rm-ln--faint, .rm-ln--faint :global(*) { stroke-opacity: 0.075; }
+  .rm-ln--soft { stroke-opacity: 0.2; }
+  .rm-ln--strong, .rm-ln--strong :global(*) { stroke-opacity: 0.5; }
+  .rm-ln--ink, .rm-ln--ink :global(*) { stroke: #0a1726; stroke-opacity: 0.35; }
+  .rm-city { fill: #08131f; fill-opacity: 0.92; stroke: #9cc9ec; stroke-opacity: 0.35; stroke-width: 1; vector-effect: non-scaling-stroke; }
+  .rm-city--far { fill: #0d2135; fill-opacity: 0.7; stroke-opacity: 0.2; }
+  .rm-lit rect { fill: #e6f3fd; fill-opacity: 0.75; }
+  .rm-shadow { fill: url(#rm-shadow); }
+  .rm-zone { --z: var(--on-zone, 0); fill: none; stroke: color-mix(in srgb, #f59e0b calc(var(--z) * 100%), #9cc9ec); stroke-opacity: calc(0.32 + var(--z) * 0.6); stroke-width: 1; vector-effect: non-scaling-stroke; }
+  .rm-zone rect { stroke-dasharray: 5 6; }
+  .rm-zone path { stroke-width: 2; }
+  .rm-seat { fill: none; stroke: #9cc9ec; stroke-opacity: 0.32; stroke-width: 1; vector-effect: non-scaling-stroke; }
+  .rm-seat ellipse { stroke-dasharray: 3 5; }
+  .rm-phone { fill: #0a1726; stroke: #c9dcec; stroke-opacity: 0.8; stroke-width: 1; vector-effect: non-scaling-stroke; }
+  .rm-phone-glow { opacity: calc(0.35 + var(--on-p4, 0) * 0.65); }
+  .rm-type { fill: none; stroke: #d6efff; stroke-opacity: 0.85; stroke-width: 3; stroke-linecap: round; }
+  .rm-type--3 { stroke: #8fdcff; }
+
+  /* acting. Document rules reach a <use> copy only through what it inherits from its <use> element,
+     so each animation is a custom property: a plate sets, say, --a-walk on the <use> of the walker to
+     start it, and clears it to stop it. Off by default; never under reduced motion. */
+  @media (prefers-reduced-motion: no-preference) {
+    .rm-walker { animation: var(--a-walk, none); transform-box: view-box; transform-origin: 330px 388px; }
+    .rm-pose--a { animation: var(--a-pa, none); }
+    .rm-pose--b { animation: var(--a-pb, none); }
+    .rm-pose--stand { animation: var(--a-stand, none); }
+    .rm-pose--low { animation: var(--a-low, none); }
+    .rm-pose--sit { animation: var(--a-sit, none); }
+    .rm-pose--talk { animation: var(--a-pa, none); }
+    .rm-pose--talk2 { animation: var(--a-pb, none); }
+    .rm-type { animation: var(--a-type, none); }
+    .rm-type--2 { animation-delay: 300ms; }
+    .rm-type--3 { animation-delay: 600ms; }
+    .rm-type--4 { animation-delay: 900ms; }
+    .rm-link { animation: var(--a-link, none); }
+    .rm-phone-glow { animation: var(--a-glow, none); }
+    :global(.rm-lock .rm-lock__c) { animation: var(--a-lock, none); }
+  }
+  :global(.rm-lock__c--tl) { --lx: -9px; --ly: -9px; }
+  :global(.rm-lock__c--tr) { --lx: 9px; --ly: -9px; }
+  :global(.rm-lock__c--br) { --lx: 9px; --ly: 9px; }
+  :global(.rm-lock__c--bl) { --lx: -9px; --ly: 9px; }
+  @keyframes lk { from { translate: var(--lx) var(--ly); } to { translate: 0 0; } }
+  @keyframes rm-enter { 0% { transform: translate(-114px, -126px) scale(0.64); opacity: 0.2; } 12% { opacity: 1; } 100% { transform: none; opacity: 1; } }
+  @keyframes rm-step-a { 0% { opacity: 1; } 50% { opacity: 0; } }
+  @keyframes rm-step-b { 0% { opacity: 0; } 50% { opacity: 1; } }
+  @keyframes rm-pose-a { 0%, 30% { opacity: 1; } 36%, 100% { opacity: 0; } }
+  @keyframes rm-pose-b { 0%, 30% { opacity: 0; } 36%, 60% { opacity: 1; } 66%, 100% { opacity: 0; } }
+  @keyframes rm-pose-c { 0%, 60% { opacity: 0; } 66%, 100% { opacity: 1; } }
+  @keyframes rm-type { from { stroke-dasharray: 0 1; } to { stroke-dasharray: 1 0; } }
+  @keyframes rm-link { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+  @keyframes rm-glow { 0%, 100% { opacity: 0.6; } 50% { opacity: 1; } }
+
+  /* people: a translucent volume and a hairline skeleton. --on-<id> (0/1) lights one; --tn-<id> colours it */
+  .rm-who--p1 { --on: var(--on-p1, 0); --tn: var(--tn-p1, #9cc9ec); }
+  .rm-who--p2 { --on: var(--on-p2, 0); --tn: var(--tn-p2, #9cc9ec); }
+  .rm-who--p3 { --on: var(--on-p3, 0); --tn: var(--tn-p3, #9cc9ec); }
+  .rm-who--p4 { --on: var(--on-p4, 0); --tn: var(--tn-p4, #9cc9ec); }
+  .rm-who--p5 { --on: var(--on-p5, 0); --tn: var(--tn-p5, #9cc9ec); }
+  .rm-who--p7 { --on: var(--on-p7, 0); --tn: var(--tn-p7, #9cc9ec); }
+  .rm-who { --c: color-mix(in srgb, var(--tn) calc(var(--on) * 100%), #9cc9ec); }
+  .rm-who :global(.rm-vol) { fill: var(--c); stroke: var(--c); stroke-linecap: round; stroke-linejoin: round; opacity: calc(0.1 + var(--on) * 0.16); }
+  .rm-who :global(.rm-bone) { fill: none; stroke: var(--c); stroke-opacity: calc(0.6 + var(--on) * 0.4); stroke-width: calc(1.1px + var(--on) * 0.7px); stroke-linecap: round; vector-effect: non-scaling-stroke; }
+  .rm-who :global(.rm-skull) { fill: none; stroke: var(--c); stroke-opacity: calc(0.6 + var(--on) * 0.4); stroke-width: 1px; vector-effect: non-scaling-stroke; }
+  .rm-who :global(.rm-joint) { fill: color-mix(in srgb, var(--c) 55%, #ffffff); }
+  .rm-pose--talk2, .rm-pose--b, .rm-pose--stand, .rm-pose--low { opacity: 0; }
+  /* no non-scaling stroke here: it would break the pathLength dash that draws the line */
+  .rm-link { fill: none; stroke: #c4b5fd; stroke-width: 1.4; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: calc(1 - var(--on-link, 0)); opacity: var(--on-link, 0); }
+
+  /* the tracker's box on everyone; the one in focus locks in its colour */
+  :global(.rm-lock--p1) { --lk: var(--lk-p1, 0); --lc: var(--tn-p1, #9cc9ec); }
+  :global(.rm-lock--p2) { --lk: var(--lk-p2, 0); --lc: var(--tn-p2, #9cc9ec); }
+  :global(.rm-lock--p3) { --lk: var(--lk-p3, 0); --lc: var(--tn-p3, #9cc9ec); }
+  :global(.rm-lock--p3work) { --lk: var(--lk-p3work, 0); --lc: var(--tn-p3, #9cc9ec); }
+  :global(.rm-lock--p4) { --lk: var(--lk-p4, 0); --lc: var(--tn-p4, #9cc9ec); }
+  :global(.rm-lock--p5) { --lk: var(--lk-p5, 0); --lc: var(--tn-p5, #9cc9ec); }
+  :global(.rm-lock--p7) { --lk: var(--lk-p7, 0); --lc: var(--tn-p7, #9cc9ec); }
+  :global(.rm-lock) { --k: color-mix(in srgb, var(--lc) calc(var(--lk) * 100%), #9cc9ec); opacity: calc(0.2 + var(--lk) * 0.8); }
+  :global(.rm-lock .rm-lock__box) { fill: color-mix(in srgb, var(--k) calc(var(--lk) * 9%), transparent); stroke: var(--k); stroke-opacity: 0.55; stroke-width: 1; vector-effect: non-scaling-stroke; }
+  :global(.rm-lock .rm-lock__c) { fill: none; stroke: var(--k); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+  /* the P3 boxes: only one shows at a time (sitting down, or at work with the screen) */
+  :global(.rm-lock--p3work) { opacity: calc(var(--lk) * 1); }
+  :global(.rm-lock--p3) { opacity: calc(0.2 * (1 - var(--lk-p3work, 0)) + var(--lk) * 0.8); }
+</style>

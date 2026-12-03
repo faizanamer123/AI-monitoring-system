@@ -2,7 +2,7 @@
   "order": 3,
   "short": "Enter / exit",
   "title": "Entering and leaving",
-  "tagline": "Each arrival and departure with its time, at marked doors or, in recorded video, the picture’s edge.",
+  "tagline": "When someone comes in or leaves. Mark the doors once per camera; live cameras need it.",
   "status": "default",
   "scored": "scored",
   "evidence": "doors",

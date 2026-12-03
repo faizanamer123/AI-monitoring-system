@@ -1,11 +1,12 @@
 ---
-/** The label pill over a section head, as on the reference sites: one glyph, a few words. */
-import Icon from './Icon.astro';
+/**
+ * The label over a section head: Fira Code caps after a small tracker corner (global.css .eyebrow).
+ * No pill and no icon tile since the competition redesign (2026-12-02); `icon` is still accepted so
+ * older call sites keep working, and is not drawn.
+ */
+import type Icon from './Icon.astro';
 
-interface Props { icon: Parameters<typeof Icon>[0]['name']; class?: string }
-const { icon, class: cls } = Astro.props;
+interface Props { icon?: Parameters<typeof Icon>[0]['name']; class?: string }
+const { class: cls } = Astro.props;
 ---
-<p class:list={['eyebrow', cls]}>
-  <span class="eyebrow__glyph" aria-hidden="true"><Icon name={icon} size={13} /></span>
-  <slot />
-</p>
+<p class:list={['eyebrow', cls]}><slot /></p>

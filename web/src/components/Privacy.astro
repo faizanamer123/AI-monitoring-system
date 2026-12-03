@@ -1,85 +1,85 @@
 ---
 /**
- * Landing: what is kept and what never is. With its generated photo (meta/ASSETS.md) this
- * is the reference sites' photo split: the image left, the four points right; without it,
- * the points in two columns. The file-by-file table sits in a disclosure below.
+ * What it keeps, said plainly in the camera world: the admission first ("It still watches
+ * people", the transparency line the gate checks), then four statements, each with its small
+ * print, and every file it writes behind a disclosure. All of it matches the code
+ * (meta/COMPLIANCE.md, round 2026-12-02, R2-1 to R2-7): the room monitor names nobody; the
+ * optional door check-in (checkin.py) names only enrolled people, keeps their photos and face
+ * fingerprints in ../faces/, logs names to checkins.csv and saves a whole camera frame of each
+ * unknown visitor; live/<name>.json is written by default; a video processed from the dashboard is
+ * copied to ../results/uploads/ and deleted once processed. No photo: a typographic statement.
+ * The statements are numbered by CSS, so the numbers are drawn, not read twice.
+ *
+ * Motion (once, when 30% of the section is in view after the reader has scrolled; none under
+ * reduced motion): each statement types on, one after another, with its small print settling in
+ * behind it and its hairline drawing left to right, and the giant "P3" in the margin draws itself
+ * once, P then 3, as a line drawing. At rest everything stands complete.
  */
-import GlyphField from './GlyphField.astro';
-import { Image } from 'astro:assets';
 import { rich } from '../lib/rich';
-import { photo, SLOTS } from '../data/photos';
-import Icon from './Icon.astro';
 
-const shot = photo('privacy');
-const slot = SLOTS.privacy;
-
-const items = [
-  { icon: 'frameOff', title: 'No video on disk', text: 'Only the list of events is saved. Video is kept only if you switch on video saving.' },
-  { icon: 'id', title: 'Numbers, not names', text: 'P3 is just a number for one person in one video. Numbers are never linked between videos.' },
-  { icon: 'blur', title: 'Faces blurred on request', text: 'Switch on face blurring and heads are blurred in anything shown or saved. A head it cannot find is not blurred.' },
-  { icon: 'lock', title: 'Stays on your computer', text: 'The dashboard runs on your own computer and only reads the list. A file you open in it never leaves your browser.' },
-] as const;
-
-// office_monitor.py, office/events.py, office/cache.py, serve_dashboard.py (fact check round 2)
-const stored = [
-  { what: 'events.db, events.csv', when: 'Always, as each event closes; runs append', images: 'No', note: 'Session, source, person id, kind, label, start, end, duration' },
-  { what: 'summary.csv', when: 'When the run ends cleanly: q in the window (in a folder run, q moves on to the next video), the end of the last video, or a --tracks replay', images: 'No', note: 'Seconds per person per posture and activity' },
-  { what: '<name>.mp4', when: 'Only with --save-video; a re-run with the same name overwrites it', images: 'Yes', note: 'Heads of detected people blurred with --blur-faces' },
-  { what: 'Track cache (.npz)', when: 'Only with --save-tracks', images: 'No', note: 'Boxes, 17 keypoints, detected objects, and hands with --hands' },
-  { what: 'The dashboard', when: 'While the tab is open', images: 'No', note: 'events.csv is read in the tab; serve_dashboard.py listens on 127.0.0.1 and opens events.db read-only' },
+const says = [
+  { claim: 'It writes rows, not video.', note: 'No video unless you ask.' },
+  { claim: 'Nobody in the room is named.', note: 'P3 is a number, for one video.' },
+  { claim: 'The optional door check-in names people.', note: 'Only enrolled people. It keeps their photos and face prints, and a snapshot of each unknown visitor.' },
+  { claim: 'Its copy of a video is deleted.', note: 'Once processed, unless you keep it.' },
 ];
----
-<section class="section section--white" id="privacy" aria-labelledby="privacy-title" data-sx-surface={shot ? 'photo' : 'light'}>
-  <div class="section__bg" aria-hidden="true">
-    <GlyphField seed={4} count={6} />
-    <span class="privacy__wash"></span>
-  </div>
-  <div class="container">
-    <div class:list={['privacy', { 'privacy--photo': shot }]}>
-      {shot && (
-        <figure class="privacy__photo reveal">
-          <Image src={shot} alt={slot.alt} widths={[480, 720, 1024]} sizes="(max-width: 900px) 100vw, 480px" format="webp" quality={80} loading="lazy" style={`object-position:${slot.position}`} />
-          <span class="photo-credit">Generated illustration</span>
-        </figure>
-      )}
-      <div class="privacy__main">
-        <div class="section-head reveal">
-          <h2 id="privacy-title">Built so the log stays yours</h2>
-          <p class="lead">
-            A camera pointed at people deserves care. The monitor answers “how was this room used” while keeping as
-            little as possible about who used it.
-          </p>
-        </div>
-        <ul class="privacy__list">
-          {items.map((it, i) => (
-            <li class="reveal" style={`--i:${i}`}>
-              <span class="medallion"><Icon name={it.icon} /></span>
-              <div>
-                <h3>{it.title}</h3>
-                <p set:html={rich(it.text)} />
-              </div>
-            </li>
-          ))}
-        </ul>
-        <p class="privacy__note reveal">
-          <Icon name="info" />
-          <span>It still watches people. Tell the people in the room, and check the rules where you run it.</span>
-        </p>
-      </div>
-    </div>
 
-    <details class="stored reveal">
-      <summary><span>Every file it writes, and when (technical detail)</span><span class="chev" aria-hidden="true"></span></summary>
-      <div class="stored__scroll" tabindex="0" role="region" aria-label="What is written, and when">
-        <table aria-label="What is written, and when">
-          <thead><tr><th scope="col">File</th><th scope="col">Images?</th><th scope="col">Written when</th><th scope="col">Holds</th></tr></thead>
+// office_monitor.py, office/events.py, office/live.py, office/cache.py, serve_dashboard.py, checkin.py.
+// `backticks` mark a path; flags and file names are set as code by rich() as well.
+const stored = [
+  { what: '`events.db`, `events.csv`', when: 'Always, as each event closes; runs append', images: 'No', note: 'Session, source, person id, kind, label, start, end, duration' },
+  { what: '`summary.csv`', when: 'When the run ends cleanly: q in the window (in a folder run, q moves on to the next video), the end of the last video, or a --tracks replay', images: 'No', note: 'Seconds per person per posture and activity' },
+  { what: '`live/<name>.json`', when: 'By default, while a run is going, rewritten up to four times a second; --no-live turns it off', images: 'No', note: 'Who is in view right now, as body points and labels, for the dashboard; one moment, overwritten' },
+  { what: '`<name>.mp4`', when: 'Only with --save-video; a re-run with the same name overwrites it', images: 'Yes', note: 'Heads of detected people blurred with --blur-faces; a head it cannot find is not blurred' },
+  { what: 'Track cache (`.npz`)', when: 'Only with --save-tracks', images: 'No', note: 'Boxes, 17 keypoints, detected objects, and hands with --hands' },
+  { what: 'A video processed from the dashboard', when: 'Only while it is being processed', images: 'Yes', note: 'Copied to `../results/uploads/` and deleted once processed, unless serve_dashboard.py was started with --keep-uploads' },
+  { what: '`../results/checkins/checkins.csv`', when: 'Only while the door check-in runs (`checkin.py run`); appends', images: 'No', note: 'Each enrolled person’s name, or unknown, with check-in and check-out times, face-match score and camera' },
+  { what: '`../faces/`', when: 'When someone is enrolled (`checkin.py enroll`); `checkin.py remove` deletes them', images: 'Yes', note: 'Their photos and face fingerprints, outside the repository' },
+  { what: '`../results/checkins/unknown/`', when: 'While the door check-in runs: each time it logs an unknown visitor', images: 'Yes', note: 'The whole camera picture at that moment, one `.jpg` each; the dashboard counts these, never shows them' },
+  { what: 'A door check-in video', when: 'Only with `checkin.py run --save-video`', images: 'Yes', note: 'The door video with boxes and names drawn on; faces are not blurred' },
+  { what: 'The dashboard', when: 'While the tab is open', images: 'No', note: 'An opened events.csv is read in the tab; serve_dashboard.py listens on 127.0.0.1 and opens events.db read-only' },
+];
+const esc = (t: string) => t.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+/** rich() outside `backticks`, a code span inside them */
+const md = (t: string) => t.split('`').map((part, i) => (i % 2 ? `<code>${esc(part)}</code>` : rich(part))).join('');
+---
+<section class="section section--ink section--xl grain keeps" id="privacy" aria-labelledby="privacy-title" data-sx-surface="dark" data-arrive>
+  <div class="section__bg" aria-hidden="true">
+    <svg class="keeps__p3" viewBox="0 0 180 128" fill="none">
+      <path d="M10 122V6h30c22 0 34 14 34 30s-12 30-34 30H10" pathLength="1" />
+      <path d="M104 26c4-12 16-20 32-20 18 0 30 11 30 27s-12 28-34 28h-12m12 0c24 0 38 13 38 31s-15 30-38 30c-17 0-31-8-36-21" pathLength="1" />
+    </svg>
+    <span class="keeps__light"></span>
+  </div>
+
+  <div class="container-wide">
+    <header class="keeps__head">
+      <p class="eyebrow keeps__eyebrow">Privacy</p>
+      <h2 id="privacy-title" class="keeps__title">It still watches people.</h2>
+      <p class="lead keeps__lead">Tell people in the room, and check local rules.</p>
+    </header>
+
+    <ol class="keeps__list">
+      {says.map((s, i) => (
+        <li class="keeps__row" style={`--i:${i};--n:${s.claim.length}`}>
+          <p class="keeps__claim">{s.claim}</p>
+          <p class="keeps__note">{s.note}</p>
+        </li>
+      ))}
+    </ol>
+
+    <details class="files">
+      <summary><span>Every file it writes</span><span class="files__sign" aria-hidden="true"></span></summary>
+      <div class="files__scroll" tabindex="0" role="region" aria-label="Every file it writes, and when">
+        <table>
+          <thead><tr><th scope="col">File</th><th scope="col">Images</th><th scope="col">Written when</th><th scope="col">Holds</th></tr></thead>
           <tbody>
             {stored.map((r) => (
               <tr>
-                <th scope="row"><code>{r.what}</code></th>
-                <td><span class:list={['yn', r.images === 'Yes' ? 'yn--yes' : 'yn--no']}>{r.images}</span></td>
-                <td set:html={rich(r.when)} />
-                <td set:html={rich(r.note)} />
+                <th scope="row" set:html={md(r.what)} />
+                <td><span class:list={['yn', { 'yn--yes': r.images === 'Yes' }]}>{r.images}</span></td>
+                <td set:html={md(r.when)} />
+                <td set:html={md(r.note)} />
               </tr>
             ))}
           </tbody>
@@ -90,47 +90,98 @@ const stored = [
 </section>
 
 <style>
-  .privacy--photo { display: grid; grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr); gap: clamp(2rem, 1rem + 4vw, 4.5rem); align-items: center; }
-  .privacy__wash {
-    position: absolute; left: -6%; top: -14%; width: min(94vw, 980px); height: min(100%, 620px);
-    background: radial-gradient(106% 118% at 0% 0%, rgb(var(--primary-rgb) / 0.1) 0%, rgb(var(--primary-rgb) / 0.05) 34%, rgb(var(--primary-rgb) / 0.015) 62%, transparent 84%);
+  .keeps { --section-y: var(--section-y-xl); }
+  /* "P3" drawn huge in the margin as a line drawing: a number, not a name */
+  .keeps__p3 {
+    position: absolute; inset: auto -1.5% -14% auto; width: clamp(17rem, 9rem + 34vw, 44rem); height: auto;
+    stroke: rgb(156 201 236 / 0.16); stroke-width: 0.4; stroke-linecap: round; stroke-linejoin: round;
   }
-  .privacy__photo { position: relative; margin: 0; border-radius: var(--radius-xl); overflow: hidden; aspect-ratio: 4 / 5; box-shadow: var(--shadow-lift); }
-  .privacy__photo :global(img) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform 800ms var(--ease); }
-  .privacy__photo:hover :global(img) { transform: scale(1.03); }
+  .keeps__p3 path { stroke-dasharray: 1; stroke-dashoffset: 0; }
+  .keeps__light { position: absolute; left: -10%; top: -20%; width: 70%; height: 80%; background: radial-gradient(closest-side, rgb(156 201 236 / 0.07), transparent); }
 
-  .privacy__list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem 2.5rem; }
-  .privacy--photo .privacy__list { grid-template-columns: 1fr; gap: 0; }
-  .privacy__list li { display: grid; grid-template-columns: 40px 1fr; gap: 1rem; padding: 1.25rem 0; border-top: 1px solid var(--border); }
-  .privacy--photo .privacy__list li { padding: 1rem 0; }
-  .privacy__list h3 { font-size: 1.125rem; margin-bottom: 0.3rem; }
-  .privacy__list p { color: var(--text-2); font-size: 1rem; }
-  /* tinted icon tiles, as in the reference sites' lists */
-  .medallion { display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--radius-sm); background: rgb(var(--primary-rgb) / 0.1); color: var(--primary-dark); box-shadow: inset 0 0 0 1px rgb(var(--primary-rgb) / 0.16); transition: transform 350ms var(--ease); }
-  .privacy__list li:hover .medallion { transform: rotate(-6deg) scale(1.05); }
-  .medallion :global(svg) { width: 21px; height: 21px; }
-  .privacy__note { display: flex; gap: 0.6rem; align-items: flex-start; margin-top: 1.5rem; color: var(--text); font-weight: 500; }
-  .privacy__note :global(svg) { width: 20px; height: 20px; flex: none; margin-top: 3px; color: var(--primary); }
+  .keeps__head {
+    display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: clamp(1rem, 2vw, 2rem); row-gap: 1rem;
+    align-items: end; margin-bottom: clamp(1.75rem, 1rem + 2vw, 2.75rem);
+  }
+  .keeps__eyebrow { grid-column: 1 / -1; color: var(--ink-accent); }
+  .keeps__title {
+    grid-column: 1 / span 9; color: #f6f9fc; font-size: var(--fs-h1); line-height: 0.95; letter-spacing: -0.034em;
+  }
+  .keeps__lead { grid-column: 10 / -1; max-width: 24ch; padding-bottom: 0.5rem; color: var(--on-ink); }
 
-  .stored { margin-top: 2.25rem; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow-soft); }
-  .stored summary { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 56px; padding: 0.75rem 1.1rem; cursor: pointer; list-style: none; font-weight: 700; }
-  .stored summary::-webkit-details-marker { display: none; }
-  .chev { width: 9px; height: 9px; flex: none; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); transition: transform var(--t-state) var(--ease-out-expo); }
-  .stored[open] .chev { transform: rotate(-135deg); }
-  .stored__scroll { overflow-x: auto; }
-  .stored__scroll:focus-visible { outline-offset: -3px; }
-  .stored table { width: 100%; border-collapse: collapse; font-size: 0.9375rem; min-width: 680px; }
-  .stored th, .stored td { padding: 0.75rem 1.1rem; text-align: left; vertical-align: top; border-top: 1px solid var(--border); }
-  .stored thead th { font-size: 0.8125rem; color: var(--text-2); background: var(--bg-tint); }
-  .stored td { color: var(--text-2); }
-  .yn { display: inline-block; padding: 0.1rem 0.6rem; border-radius: 999px; font-size: 0.8125rem; font-weight: 600; }
-  .yn--no { background: color-mix(in srgb, var(--cta) 12%, var(--surface)); color: color-mix(in srgb, var(--cta) 70%, var(--text)); }
-  .yn--yes { background: color-mix(in srgb, var(--accent) 12%, var(--surface)); color: var(--accent-text); }
-  @media (max-width: 900px) {
-    .privacy--photo { grid-template-columns: 1fr; }
-    .privacy__photo { aspect-ratio: 1 / 1; }
+  /* the four statements: a numbered list on hairlines, the claim in display type, its small print beside it */
+  .keeps__list { list-style: none; margin: 0; padding: 0; border-top: 1px solid rgb(255 255 255 / 0.12); counter-reset: say; }
+  .keeps__row {
+    counter-increment: say; position: relative;
+    display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: clamp(1rem, 2vw, 2rem); align-items: baseline;
+    padding: clamp(1rem, 0.6rem + 0.9vw, 1.5rem) 0;
+  }
+  /* each row's hairline, drawn (so that it can draw itself in once) */
+  .keeps__row::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: rgb(255 255 255 / 0.12); transform-origin: left center; }
+  .keeps__row::before {
+    content: counter(say, decimal-leading-zero) / ''; grid-column: 1;
+    font-family: var(--font-mono); font-size: var(--fs-label); letter-spacing: 0.08em; color: var(--ink-accent);
+  }
+  .keeps__claim {
+    grid-column: 2 / span 6; justify-self: start; width: fit-content; margin: 0; font-family: var(--font-display); font-size: var(--fs-h3); font-weight: 380;
+    line-height: 1.15; letter-spacing: -0.015em; color: #f6f9fc; font-optical-sizing: auto;
+  }
+  .keeps__note { grid-column: 8 / -1; margin: 0; max-width: 44ch; font-size: var(--fs-body); line-height: 1.55; color: var(--on-ink-2); }
+
+  /* every file it writes: a quiet disclosure */
+  .files { margin-top: clamp(1.25rem, 1rem + 1vw, 2rem); }
+  .files summary {
+    display: inline-flex; align-items: center; gap: 0.9rem; min-height: 48px; cursor: pointer; list-style: none;
+    font-weight: 650; font-size: var(--fs-small); color: var(--on-ink);
+  }
+  .files summary::-webkit-details-marker { display: none; }
+  .files summary span:first-child {
+    background: linear-gradient(currentColor, currentColor) 0 100% / 0% 1px no-repeat, linear-gradient(rgb(255 255 255 / 0.3), rgb(255 255 255 / 0.3)) 0 100% / 100% 1px no-repeat;
+    transition: background-size 360ms var(--ease-lock); padding-bottom: 2px;
+  }
+  .files summary:hover span:first-child { background-size: 100% 1px, 100% 1px; }
+  .files__sign { position: relative; flex: none; width: 14px; height: 14px; }
+  .files__sign::before, .files__sign::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 1.5px; background: currentColor; translate: 0 -50%; transition: rotate 260ms var(--ease-lock); }
+  .files__sign::after { rotate: 90deg; }
+  .files[open] .files__sign::after { rotate: 0deg; }
+  .files__scroll { margin-top: 1rem; overflow-x: auto; border-top: 1px solid rgb(255 255 255 / 0.14); }
+  .files__scroll:focus-visible { outline-offset: 2px; }
+  .files table { width: 100%; min-width: 760px; border-collapse: collapse; font-size: var(--fs-small); line-height: 1.5; }
+  .files th, .files td { padding: 0.8rem 1rem 0.8rem 0; text-align: left; vertical-align: top; border-bottom: 1px solid rgb(255 255 255 / 0.1); color: var(--on-ink-2); }
+  .files thead th { font-family: var(--font-mono); font-size: var(--fs-label); font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: var(--on-ink-muted); }
+  .files tbody th { font-weight: 600; color: var(--on-ink); width: 22%; }
+  .files :global(code) { font-size: var(--fs-mono); background: rgb(255 255 255 / 0.08); color: var(--on-ink); white-space: normal; overflow-wrap: anywhere; }
+  .yn { font-family: var(--font-mono); font-size: var(--fs-label); letter-spacing: 0.06em; text-transform: uppercase; color: var(--on-ink-muted); }
+  .yn--yes { color: #fff; font-weight: 600; }
+
+  @media (max-width: 1100px) {
+    .keeps__title { grid-column: 1 / -1; }
+    .keeps__lead { grid-column: 1 / span 8; max-width: 40ch; }
   }
   @media (max-width: 760px) {
-    .privacy__list { grid-template-columns: 1fr; gap: 0; }
+    .keeps__lead { grid-column: 1 / -1; }
+    .keeps__row { grid-template-columns: 2.25rem minmax(0, 1fr); row-gap: 0.6rem; }
+    .keeps__row::before { grid-column: 1; }
+    .keeps__claim, .keeps__note { grid-column: 2; }
   }
+
+  /* ---------- arrival: once, keyed on [data-play] (proof/arrive.ts), never under reduced motion.
+     A statement types on character by character (steps of its own length), its note settles in
+     behind it, its hairline draws; the P3 drawing traces itself, P then 3 */
+  @media (prefers-reduced-motion: no-preference) {
+    [data-play] .keeps__claim { animation: keeps-type calc(var(--n, 30) * 22ms) steps(var(--n, 30), end) calc(var(--i, 0) * 70ms + 140ms) both; }
+    [data-play] .keeps__note { animation: keeps-note 700ms var(--ease-lock) calc(var(--i, 0) * 70ms + 520ms) both; }
+    [data-play] .keeps__row::after { animation: keeps-rule 800ms var(--ease-lock) calc(var(--i, 0) * 70ms + 60ms) both; }
+    [data-play] .keeps__p3 path { animation: keeps-draw 900ms var(--ease-lock) 260ms both; }
+    [data-play] .keeps__p3 path + path { animation-delay: 560ms; }
+  }
+  @keyframes keeps-type { from { clip-path: inset(-0.3em 100% -0.3em 0); } to { clip-path: inset(-0.3em -0.1em -0.3em 0); } }
+  @keyframes keeps-note { from { opacity: 0; transform: translateY(6px); } }
+  @keyframes keeps-rule { from { transform: scaleX(0); } }
+  @keyframes keeps-draw { from { stroke-dashoffset: 1; } }
 </style>
+
+<script>
+  import { onArrive, play } from './proof/arrive';
+  for (const section of document.querySelectorAll<HTMLElement>('.keeps[data-arrive]')) onArrive(section, play);
+</script>

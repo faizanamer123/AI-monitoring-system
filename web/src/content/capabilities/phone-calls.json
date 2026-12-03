@@ -28,7 +28,7 @@
     "A phone held to the ear is often hidden by the hand or the head, especially from behind or in low-resolution video.",
     "More than half of the calls it reports on MEVA are still false alarms, and 40 labelled calls is a small sample.",
     "A call on a headset or speakerphone shows no phone at the head, so it is never detected.",
-    "The call score was measured before the hand check existed, searching around each person. What the hand check does to calls alone has not been measured."
+    "The call score comes from a test with the optional hand check on. Without it, calls have not been scored at today’s setting."
   ],
   "steps": [
     {
