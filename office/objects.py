@@ -48,6 +48,8 @@ class ObjectDetector:
     def __init__(self, weights=DEFAULT_WEIGHTS, mode="frame", conf=0.25, imgsz=640,
                  device="auto", every_s=0.33, hold_s=2.0, crop_margin=0.35):
         from ultralytics import YOLO
+        from office.offline import no_usage_events
+        no_usage_events()     # Ultralytics reports usage to Google unless told not to
 
         from detect_hands import yolo_device
 
