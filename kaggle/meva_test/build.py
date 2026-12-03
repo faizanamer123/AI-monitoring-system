@@ -30,7 +30,7 @@ def main():
     parser.add_argument("--objects", default="person", choices=["person", "frame", "off"])
     parser.add_argument("--hands", action="store_true", help="also run the hand detector")
     parser.add_argument("--tracker", default="bytetrack", choices=["bytetrack", "botsort"])
-    parser.add_argument("--object-weights", default="yolo11n.pt", help="object model")
+    parser.add_argument("--object-weights", default="yolo11s.pt", help="object model")
     parser.add_argument("--weights", default="yolo11n-pose.pt", help="pose model")
     parser.add_argument("--imgsz", type=int, default=960, help="pose model input size")
     parser.add_argument("--pack", action="store_true",
