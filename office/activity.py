@@ -45,9 +45,12 @@ REACH = 0.5         # computer centre within the person box widened by this frac
 # false ones were mostly under 0.6 torsos wide and 1-2 torsos from the hands.
 COMPUTER_WIDTH = 0.65   # torso lengths, at least
 COMPUTER_HAND = 0.6     # torso lengths from its box to a wrist in view, at most
-# Gesturing hands in a conversation were detected as a phone at 0.26-0.29. Asking this of
-# everyone cost too much: phone F1 on MEVA fell from 0.52 to 0.46.
-TALKING_PHONE_SCORE = 0.3   # a phone in the hands of someone in conversation, at least
+# Gesturing hands in a conversation were detected as a phone at 0.26-0.29 by YOLO11n, and
+# clasped hands at 0.33-0.39 by YOLO11s. Asking this of everyone cost too much: phone F1 on
+# MEVA fell from 0.52 to 0.46. With YOLO11s on the 60 MEVA clips, 0.3 -> 0.4 took false
+# phone use 159 -> 115 and false calls 14 -> 8 for 243 -> 211 real phone use found (F1
+# 0.56 -> 0.53); 0.45 and 0.5 lost more real use and a call for little gain.
+TALKING_PHONE_SCORE = 0.4   # a phone in the hands of someone in conversation, at least
 # How detected hands (office/hands.py) combine with pose wrists as evidence that a phone is
 # held, or raised to the head: "off" (wrists only), "or", "and", or "hand" (hands only).
 # With the hand detector running, "and" is used: on MEVA it cut phone false alarms from
@@ -164,6 +167,23 @@ def classify_activity(person, posture, things, hand_mode=None, in_call=False, ta
     if posture == SITTING and _at_computer(person, things):
         return WORKING
     return UNKNOWN
+
+
+def things_in_use(people, activities, things):
+    """The objects behind someone's current activity: phones and hands next to a person on
+    the phone, computers next to a person working. Everything else the model reported was
+    ignored by the rules, and drawing it looks like a false alarm."""
+    used = []
+    for thing in things:
+        for person in people:
+            doing = activities.get(person.track_id)
+            if not _near_person(thing.box, person, 0.25):
+                continue
+            if (thing.name in ("cell phone", "hand") and doing in (ON_CALL, USING_PHONE)
+                    or thing.name in COMPUTER and doing == WORKING):
+                used.append(thing)
+                break
+    return used
 
 
 class ActivityTracker:

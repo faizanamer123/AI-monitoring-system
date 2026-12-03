@@ -30,6 +30,10 @@ COMPUTER = ("laptop", "keyboard", "tv", "mouse")
 # and almost never took a chair for a laptop or a monitor. About 107 ms per person crop
 # against 91 ms on a laptop CPU.
 DEFAULT_WEIGHTS = "yolo11s.pt"
+# Surer than `conf` for these: a window or a dark picture far off reads as a monitor at
+# 0.26 on the staged videos, while no real object there scored under 0.4 as a tv. Laptops
+# keep `conf`; one held low in video 7 scores 0.26-0.45.
+MIN_SCORE = {"tv": 0.4}
 
 
 @dataclass
@@ -95,12 +99,17 @@ class ObjectDetector:
         result = self.model.predict(image, conf=self.conf, imgsz=self.imgsz, classes=self.classes,
                                     verbose=False, device=self.device)[0]
         ox, oy = origin
-        return [Thing(self.model.names[int(c)],
+        return keep_sure([Thing(self.model.names[int(c)],
                       (int(b[0]) + ox, int(b[1]) + oy, int(b[2]) + ox, int(b[3]) + oy),
                       float(s), t)
                 for b, s, c in zip(result.boxes.xyxy.cpu().numpy(),
                                    result.boxes.conf.cpu().numpy(),
-                                   result.boxes.cls.cpu().numpy())]
+                                   result.boxes.cls.cpu().numpy())])
+
+
+def keep_sure(things):
+    """Drop the kinds of object that need a surer detection than the rest (MIN_SCORE)."""
+    return [t for t in things if t.score >= MIN_SCORE.get(t.name, 0.0)]
 
 
 def _iou(a, b):

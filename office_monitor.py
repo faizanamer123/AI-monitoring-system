@@ -31,7 +31,7 @@ from pathlib import Path
 
 import cv2
 
-from office.activity import ACTIVITIES, WITH_HANDS, WORKING, ActivityTracker
+from office.activity import ACTIVITIES, WITH_HANDS, WORKING, ActivityTracker, things_in_use
 from office.cache import TrackWriter, cached_frame_size, read_tracks
 from office.events import EventLog, EventStore, PostureChanges, summarise
 from office.hands import DEFAULT_WEIGHTS as HAND_WEIGHTS
@@ -87,6 +87,8 @@ def parse_args():
     parser.add_argument("--save-video", action="store_true", help="also write annotated video")
     parser.add_argument("--show", action="store_true", help="display a live window")
     parser.add_argument("--blur-faces", action="store_true")
+    parser.add_argument("--show-all-objects", action="store_true",
+                        help="draw every object the model reports, not only those behind an activity")
     parser.add_argument("--objects", default="frame", choices=["off", "frame", "person"],
                         help="object detection for activities: whole frame (720p+ cameras), "
                              "per-person crops (low-resolution cameras), or off")
@@ -228,12 +230,14 @@ def run_source(source, name, args, store, out):
                 things = things + hands.update(frame, drop_nested(raw), things, t)
             if cache is not None:
                 cache.add(t, raw, things)
-            people, labels, activities = rules.step(t, raw, things)
+            people, labels, _ = rules.step(t, raw, things)
+            activities = rules.activity_log.steady(t)   # shown only once it would be logged
             processed += 1
 
             if args.save_video or args.show:
                 flashing = {i: name for i, (name, when) in rules.recent.items() if t - when <= 2.5}
-                frame = draw(frame, people, labels, activities, things, args.blur_faces, flashing,
+                drawn = things if args.show_all_objects else things_in_use(people, activities, things)
+                frame = draw(frame, people, labels, activities, drawn, args.blur_faces, flashing,
                              rules.partners())
                 if args.save_video:
                     if writer is None:
