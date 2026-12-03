@@ -345,6 +345,471 @@ light) for a text overlay, generous headroom.
 
 ---
 
+## One office (round 3, 2026-12-03)
+
+The jury's first remaining point: "generic generated office photos in two treatments". These five
+replace the How-it-works and morning photos with pictures of **the hero's own office**: the same
+room, light, furniture and three people (the man in the navy sweater at the laptop is P3, the
+grey-haired man on the phone P5, the woman in the camel coat P7). Each prompt sends the hero
+photo as a **Reference** (the edits endpoint), so the room matches; the hero itself stays (its
+stick figures are the pose model's real output for that exact picture).
+
+Render them in a terminal, from the repository folder; the key stays in that terminal:
+
+```
+cd /Volumes/Projects/AI-monitoring-system
+export OPENAI_API_KEY=your-key-here
+python3 web/scripts/generate_photos.py --only one-desk,one-camera,one-people,one-things,one-rules
+```
+
+They land in `web/meta/photos-source/` (PNG plus a JSON record each). Every one is reviewed
+(hands, faces, text, the room matching the hero) before it is placed; each keeps its
+"Generated illustration" label on the page.
+
+**Placed (2026-12-03, rendered by the owner):** all five passed review (natural hands, faces only as
+distant profiles or from behind, no text or logos, the hero's room and people). `one-desk` is the
+morning photo; `one-camera`, `one-people`, `one-things` and `one-rules` are How it works 01–04. Their
+boxes come from the project's own models run on each picture (yolo11n-pose for people, yolo11n for
+the laptop and phone); the webcam has no model class, so its box is placed by eye. They are shown
+as rendered (`Shot` `natural`): they already share the hero's light, so the old ink-to-ice grade
+would only set them apart from it again. The earlier `cap-*`, `getstarted-desk` and `privacy-room`
+photos are no longer shown on any page.
+
+### ONE-DESK
+- **File:** `src/assets/photos/one-desk.png`
+- **Render:** 1536×1024, quality high
+- **Reference:** `meta/photos-source/hero-office.png`
+- **Used in:** the morning ("A whole morning, in eight lines"): P3 at his desk, the receipt beside it; label `P3 sitting | working`.
+- **Prompt:**
+  ```
+  The man in the navy sweater at his desk in the office of the reference photograph, seen
+  over his right shoulder from behind and slightly above, working on an open laptop; the
+  window light falling from the right; the round side table with the small amber mug at the
+  left edge of the frame. His face is not visible. The upper left third of the frame is calm
+  wall and window light.
+  The same office as the reference photograph, matched exactly: a bright open-plan office on
+  a high floor; tall windows with thin white frames along one side letting in soft overcast
+  daylight; pale white and blue-grey walls; long light-oak desks with white drawer pedestals
+  and low dark-grey fabric screens; black mesh office chairs; pale grey carpet tiles; a few
+  green plants in white pots; a small framed abstract navy print on the wall; a round
+  light-oak side table with a small amber mug and a navy notebook; a wide doorway at the back
+  opening onto a bright corridor. Same light, same colours, same furniture, same time of day.
+  The same people as in the reference photograph, in the same clothes: a man in his thirties
+  with short dark hair in a navy crew-neck sweater and dark trousers; a man in his fifties
+  with short grey hair in a mid-grey sweater and dark trousers; a woman in her forties with
+  long dark hair in a camel coat and black trousers. Anonymous: seen from behind, in profile
+  at a distance, or softly out of focus; no clearly identifiable face, nobody looks at the
+  camera. Anatomically correct natural hands with exactly five fingers on each hand, only two
+  arms and two hands per person.
+  Photorealistic editorial photograph, full-frame camera, 35mm lens. Soft diffuse daylight;
+  no harsh sun, no golden-hour glow. Cool, calm palette: white and pale blue-grey surfaces
+  (#F5F8FB, #EDF2F7), muted slate-blue accents (#1D5F96), deep navy shadows (#0A1622), and
+  exactly one small warm amber object, the mug (#B45309). Natural and unposed, documentary
+  feel, magazine quality, gentle shallow depth of field, very fine film grain. An ordinary
+  working day, calm and respectful; not a security or surveillance image: no CCTV look, no
+  fisheye, no night vision, no boxes, labels or overlays in the image. No legible text, no
+  lettering, no numbers, no logos, no brand marks, screens show only soft abstract shapes,
+  no watermarks.
+  ```
+
+### ONE-CAMERA
+- **File:** `src/assets/photos/one-camera.png`
+- **Render:** 1536×1024, quality high
+- **Reference:** `meta/photos-source/hero-office.png`
+- **Used in:** How it works 01 "Picture": the camera itself, the room behind it.
+- **Prompt:**
+  ```
+  A small black webcam on a slim mini tripod standing on the end of a light-oak desk in the
+  foreground, sharp and close, looking into the office of the reference photograph; behind
+  it the room is softly out of focus: the man in the navy sweater at his desk, the tall
+  windows, the plants. Low camera at desk height, the webcam in the right third.
+  The same office as the reference photograph, matched exactly: a bright open-plan office on
+  a high floor; tall windows with thin white frames along one side letting in soft overcast
+  daylight; pale white and blue-grey walls; long light-oak desks with white drawer pedestals
+  and low dark-grey fabric screens; black mesh office chairs; pale grey carpet tiles; a few
+  green plants in white pots; a small framed abstract navy print on the wall; a round
+  light-oak side table with a small amber mug and a navy notebook; a wide doorway at the back
+  opening onto a bright corridor. Same light, same colours, same furniture, same time of day.
+  The same people as in the reference photograph, in the same clothes: a man in his thirties
+  with short dark hair in a navy crew-neck sweater and dark trousers; a man in his fifties
+  with short grey hair in a mid-grey sweater and dark trousers; a woman in her forties with
+  long dark hair in a camel coat and black trousers. Anonymous: seen from behind, in profile
+  at a distance, or softly out of focus; no clearly identifiable face, nobody looks at the
+  camera. Anatomically correct natural hands with exactly five fingers on each hand, only two
+  arms and two hands per person.
+  Photorealistic editorial photograph, full-frame camera, 35mm lens. Soft diffuse daylight;
+  no harsh sun, no golden-hour glow. Cool, calm palette: white and pale blue-grey surfaces
+  (#F5F8FB, #EDF2F7), muted slate-blue accents (#1D5F96), deep navy shadows (#0A1622), and
+  exactly one small warm amber object, the mug (#B45309). Natural and unposed, documentary
+  feel, magazine quality, gentle shallow depth of field, very fine film grain. An ordinary
+  working day, calm and respectful; not a security or surveillance image: no CCTV look, no
+  fisheye, no night vision, no boxes, labels or overlays in the image. No legible text, no
+  lettering, no numbers, no logos, no brand marks, screens show only soft abstract shapes,
+  no watermarks.
+  ```
+
+### ONE-PEOPLE
+- **File:** `src/assets/photos/one-people.png`
+- **Render:** 1536×1024, quality high
+- **Reference:** `meta/photos-source/hero-office.png`
+- **Used in:** How it works 02 "People": P5 and P7 in the room; labels `P5 standing` (violet) and `P7 walking`.
+- **Prompt:**
+  ```
+  The office of the reference photograph seen across the room at eye level: the woman in the
+  camel coat walking toward the doorway at the back right, and the grey-haired man in the
+  grey sweater standing by a tall window with a phone to his ear. Both fully visible from
+  head to feet, small in the frame, well apart and not overlapping; neither faces the
+  camera.
+  The same office as the reference photograph, matched exactly: a bright open-plan office on
+  a high floor; tall windows with thin white frames along one side letting in soft overcast
+  daylight; pale white and blue-grey walls; long light-oak desks with white drawer pedestals
+  and low dark-grey fabric screens; black mesh office chairs; pale grey carpet tiles; a few
+  green plants in white pots; a small framed abstract navy print on the wall; a round
+  light-oak side table with a small amber mug and a navy notebook; a wide doorway at the back
+  opening onto a bright corridor. Same light, same colours, same furniture, same time of day.
+  The same people as in the reference photograph, in the same clothes: a man in his thirties
+  with short dark hair in a navy crew-neck sweater and dark trousers; a man in his fifties
+  with short grey hair in a mid-grey sweater and dark trousers; a woman in her forties with
+  long dark hair in a camel coat and black trousers. Anonymous: seen from behind, in profile
+  at a distance, or softly out of focus; no clearly identifiable face, nobody looks at the
+  camera. Anatomically correct natural hands with exactly five fingers on each hand, only two
+  arms and two hands per person.
+  Photorealistic editorial photograph, full-frame camera, 35mm lens. Soft diffuse daylight;
+  no harsh sun, no golden-hour glow. Cool, calm palette: white and pale blue-grey surfaces
+  (#F5F8FB, #EDF2F7), muted slate-blue accents (#1D5F96), deep navy shadows (#0A1622), and
+  exactly one small warm amber object, the mug (#B45309). Natural and unposed, documentary
+  feel, magazine quality, gentle shallow depth of field, very fine film grain. An ordinary
+  working day, calm and respectful; not a security or surveillance image: no CCTV look, no
+  fisheye, no night vision, no boxes, labels or overlays in the image. No legible text, no
+  lettering, no numbers, no logos, no brand marks, screens show only soft abstract shapes,
+  no watermarks.
+  ```
+
+### ONE-THINGS
+- **File:** `src/assets/photos/one-things.png`
+- **Render:** 1536×1024, quality high
+- **Reference:** `meta/photos-source/hero-office.png`
+- **Used in:** How it works 03 "Things": what the monitor looks for near a person; labels `laptop`, `phone`.
+- **Prompt:**
+  ```
+  A close side view at desk height of a desk in the office of the reference photograph: an
+  open silver laptop, a black smartphone lying flat beside it, the small amber mug and a
+  navy notebook. The man's forearms in a navy sweater and his hands rest on the keyboard at
+  the edge of the frame; no face in the picture. Window light from the right, the office
+  softly out of focus behind.
+  The same office as the reference photograph, matched exactly: a bright open-plan office on
+  a high floor; tall windows with thin white frames along one side letting in soft overcast
+  daylight; pale white and blue-grey walls; long light-oak desks with white drawer pedestals
+  and low dark-grey fabric screens; black mesh office chairs; pale grey carpet tiles; a few
+  green plants in white pots; a small framed abstract navy print on the wall; a round
+  light-oak side table with a small amber mug and a navy notebook; a wide doorway at the back
+  opening onto a bright corridor. Same light, same colours, same furniture, same time of day.
+  The same people as in the reference photograph, in the same clothes: a man in his thirties
+  with short dark hair in a navy crew-neck sweater and dark trousers; a man in his fifties
+  with short grey hair in a mid-grey sweater and dark trousers; a woman in her forties with
+  long dark hair in a camel coat and black trousers. Anonymous: seen from behind, in profile
+  at a distance, or softly out of focus; no clearly identifiable face, nobody looks at the
+  camera. Anatomically correct natural hands with exactly five fingers on each hand, only two
+  arms and two hands per person.
+  Photorealistic editorial photograph, full-frame camera, 35mm lens. Soft diffuse daylight;
+  no harsh sun, no golden-hour glow. Cool, calm palette: white and pale blue-grey surfaces
+  (#F5F8FB, #EDF2F7), muted slate-blue accents (#1D5F96), deep navy shadows (#0A1622), and
+  exactly one small warm amber object, the mug (#B45309). Natural and unposed, documentary
+  feel, magazine quality, gentle shallow depth of field, very fine film grain. An ordinary
+  working day, calm and respectful; not a security or surveillance image: no CCTV look, no
+  fisheye, no night vision, no boxes, labels or overlays in the image. No legible text, no
+  lettering, no numbers, no logos, no brand marks, screens show only soft abstract shapes,
+  no watermarks.
+  ```
+
+### ONE-RULES
+- **File:** `src/assets/photos/one-rules.png`
+- **Render:** 1536×1024, quality high
+- **Reference:** `meta/photos-source/hero-office.png`
+- **Used in:** How it works 04 "Rules": the moment a rule fires; tag `SIT DOWN` (amber).
+- **Prompt:**
+  ```
+  The man in the navy sweater in the moment of sitting down onto a black mesh chair at his
+  desk in the office of the reference photograph: knees bent halfway, one hand on the edge of
+  the desk. Seen side-on from across the room at desk height, his whole body visible, his
+  face turned away from the camera.
+  The same office as the reference photograph, matched exactly: a bright open-plan office on
+  a high floor; tall windows with thin white frames along one side letting in soft overcast
+  daylight; pale white and blue-grey walls; long light-oak desks with white drawer pedestals
+  and low dark-grey fabric screens; black mesh office chairs; pale grey carpet tiles; a few
+  green plants in white pots; a small framed abstract navy print on the wall; a round
+  light-oak side table with a small amber mug and a navy notebook; a wide doorway at the back
+  opening onto a bright corridor. Same light, same colours, same furniture, same time of day.
+  The same people as in the reference photograph, in the same clothes: a man in his thirties
+  with short dark hair in a navy crew-neck sweater and dark trousers; a man in his fifties
+  with short grey hair in a mid-grey sweater and dark trousers; a woman in her forties with
+  long dark hair in a camel coat and black trousers. Anonymous: seen from behind, in profile
+  at a distance, or softly out of focus; no clearly identifiable face, nobody looks at the
+  camera. Anatomically correct natural hands with exactly five fingers on each hand, only two
+  arms and two hands per person.
+  Photorealistic editorial photograph, full-frame camera, 35mm lens. Soft diffuse daylight;
+  no harsh sun, no golden-hour glow. Cool, calm palette: white and pale blue-grey surfaces
+  (#F5F8FB, #EDF2F7), muted slate-blue accents (#1D5F96), deep navy shadows (#0A1622), and
+  exactly one small warm amber object, the mug (#B45309). Natural and unposed, documentary
+  feel, magazine quality, gentle shallow depth of field, very fine film grain. An ordinary
+  working day, calm and respectful; not a security or surveillance image: no CCTV look, no
+  fisheye, no night vision, no boxes, labels or overlays in the image. No legible text, no
+  lettering, no numbers, no logos, no brand marks, screens show only soft abstract shapes,
+  no watermarks.
+  ```
+
+## The morning, as a time-lapse (2026-12-03)
+
+"A whole morning, in eight lines" becomes the morning itself: as the reader scrolls, the room plays
+from 08:58 to 10:13 in seven frames from one fixed camera, and each line of the receipt prints at the
+moment its frame shows; the last frame is the empty desk (the picture is dropped, the rows stay).
+Every frame sends the morning photo (`one-desk`) as its **Reference** and asks for the same camera
+position, so the frames line up; the rest of the room is empty, so only P3 moves.
+
+Render them in a terminal, from the repository folder; the key stays in that terminal:
+
+```
+cd /Volumes/Projects/AI-monitoring-system
+export OPENAI_API_KEY=your-key-here
+python3 web/scripts/generate_photos.py --only day-arrive,day-sit,day-work,day-call,day-stand,day-leave,day-empty
+```
+
+They land in `web/meta/photos-source/`. Review each (hands, faces, the camera not moved between
+frames) before placing it; the section keeps its one "Generated illustration" label.
+
+**Reviewed and placed (2026-12-03).** All seven line up with `one-desk` to the pixel (desk, window,
+print, plant, doorway); hands and faces pass, and nobody looks at the camera. P3's box in each frame
+is the pose model's (`src/components/story/morning.ts`). Two continuity retouches take the same
+pixels from `day-empty` through a feathered mask (the camera never moves, so the region lines up
+exactly; nothing else changes); the raw renders stay in `meta/photos-source/`:
+- `day-leave`: the laptop stays closed. It was rendered open, between two frames where it is closed.
+  Region x 740–958, y 520–666.
+- `day-sit`: no backpack on the floor. It was gone in every later frame. Region x 858–994,
+  y 812–1024, traced round his right shoe.
+
+**To re-render: `day-arrive`.** The placed frame shows him from behind stepping *into* the doorway,
+which reads as leaving; it stands in until a new one exists. The prompt below now asks for a side
+view walking away from the doorway into the room, with the empty room as its reference:
+
+```
+cd /Volumes/Projects/AI-monitoring-system
+export OPENAI_API_KEY=your-key-here
+python3 web/scripts/generate_photos.py --only day-arrive
+```
+
+Then check his direction and anatomy, convert it to `src/assets/photos/day-arrive.webp`
+(quality 84), and run the pose model on it for his new box in `morning.ts`.
+
+### DAY-ARRIVE
+- **File:** `src/assets/photos/day-arrive.png`
+- **Render:** 1536×1024, quality high
+- **Reference:** `meta/photos-source/day-empty.png` (the empty room, so only he is added)
+- **Used in:** the morning time-lapse, frame "08:58 came in"
+- **Prompt:**
+  ```
+  The man has just come in through the doorway at the back right of the room and walks into
+  the room, from right to left, away from the doorway toward the desks: clearly arriving, not
+  leaving. Seen in profile, small in the frame, a dark grey shoulder bag over his shoulder. His
+  desk in the foreground is still empty: the chair and the closed laptop exactly as in the
+  reference.
+  Morning daylight, the same light as the reference.
+  A still from a fixed office camera: exactly the same camera position, lens, height and framing
+  as the reference photograph, with the same furniture in exactly the same places; nothing in
+  the room moves except what is described here. The room is the reference's bright open-plan
+  office: tall windows on the right, light-oak desks with white drawer pedestals and low
+  dark-grey screens, a black mesh chair, the round side table with the small amber mug and the
+  navy notebook, the framed navy print, the doorway at the back opening onto a corridor. No
+  other people anywhere in the room or the corridor.
+  The one person is a man in his thirties, short dark hair, a
+  navy crew-neck sweater and dark trousers. Anonymous: seen from behind or in profile at a
+  distance, no clearly identifiable face, never looking at the camera. Anatomically correct
+  natural hands with exactly five fingers on each hand, only two arms and two hands.
+  Photorealistic editorial photograph, full-frame camera, 35mm lens, soft diffuse daylight, no
+  harsh sun. Cool, calm palette: white and pale blue-grey surfaces (#F5F8FB, #EDF2F7), muted
+  slate-blue accents (#1D5F96), deep navy shadows (#0A1622), one small warm amber object, the
+  mug (#B45309). Natural and unposed, documentary feel, very fine film grain. Calm and
+  respectful; not a surveillance image: no CCTV look, no fisheye, no night vision, no boxes,
+  labels or overlays. No legible text, lettering, numbers, logos or watermarks; screens show
+  only soft abstract shapes.
+  ```
+
+### DAY-SIT
+- **File:** `src/assets/photos/day-sit.png`
+- **Render:** 1536×1024, quality high
+- **Reference:** `meta/photos-source/one-desk.png`
+- **Used in:** the morning time-lapse, frame "08:59 sat down"
+- **Prompt:**
+  ```
+  The man at his desk in the foreground, in the moment of sitting down on the black mesh
+  chair: knees bent halfway, one hand on the edge of the desk, the bag on the floor beside
+  the drawer pedestal; the laptop just opened.
+  Early morning: soft, cool daylight, a little brighter than at dawn.
+  A still from a fixed office camera: exactly the same camera position, lens, height and framing
+  as the reference photograph, with the same furniture in exactly the same places; nothing in
+  the room moves except what is described here. The room is the reference's bright open-plan
+  office: tall windows on the right, light-oak desks with white drawer pedestals and low
+  dark-grey screens, a black mesh chair, the round side table with the small amber mug and the
+  navy notebook, the framed navy print, the doorway at the back opening onto a corridor. No
+  other people anywhere in the room or the corridor.
+  The one person is the man from the reference photograph: in his thirties, short dark hair, a
+  navy crew-neck sweater and dark trousers. Anonymous: seen from behind or in profile at a
+  distance, no clearly identifiable face, never looking at the camera. Anatomically correct
+  natural hands with exactly five fingers on each hand, only two arms and two hands.
+  Photorealistic editorial photograph, full-frame camera, 35mm lens, soft diffuse daylight, no
+  harsh sun. Cool, calm palette: white and pale blue-grey surfaces (#F5F8FB, #EDF2F7), muted
+  slate-blue accents (#1D5F96), deep navy shadows (#0A1622), one small warm amber object, the
+  mug (#B45309). Natural and unposed, documentary feel, very fine film grain. Calm and
+  respectful; not a surveillance image: no CCTV look, no fisheye, no night vision, no boxes,
+  labels or overlays. No legible text, lettering, numbers, logos or watermarks; screens show
+  only soft abstract shapes.
+  ```
+
+### DAY-WORK
+- **File:** `src/assets/photos/day-work.png`
+- **Render:** 1536×1024, quality high
+- **Reference:** `meta/photos-source/one-desk.png`
+- **Used in:** the morning time-lapse, frame "09:00 working at a computer" (and again at 09:55)
+- **Prompt:**
+  ```
+  The man seated at his desk in the foreground, seen from behind, typing on the open laptop,
+  upright and focused.
+  Mid-morning: bright, soft daylight.
+  A still from a fixed office camera: exactly the same camera position, lens, height and framing
+  as the reference photograph, with the same furniture in exactly the same places; nothing in
+  the room moves except what is described here. The room is the reference's bright open-plan
+  office: tall windows on the right, light-oak desks with white drawer pedestals and low
+  dark-grey screens, a black mesh chair, the round side table with the small amber mug and the
+  navy notebook, the framed navy print, the doorway at the back opening onto a corridor. No
+  other people anywhere in the room or the corridor.
+  The one person is the man from the reference photograph: in his thirties, short dark hair, a
+  navy crew-neck sweater and dark trousers. Anonymous: seen from behind or in profile at a
+  distance, no clearly identifiable face, never looking at the camera. Anatomically correct
+  natural hands with exactly five fingers on each hand, only two arms and two hands.
+  Photorealistic editorial photograph, full-frame camera, 35mm lens, soft diffuse daylight, no
+  harsh sun. Cool, calm palette: white and pale blue-grey surfaces (#F5F8FB, #EDF2F7), muted
+  slate-blue accents (#1D5F96), deep navy shadows (#0A1622), one small warm amber object, the
+  mug (#B45309). Natural and unposed, documentary feel, very fine film grain. Calm and
+  respectful; not a surveillance image: no CCTV look, no fisheye, no night vision, no boxes,
+  labels or overlays. No legible text, lettering, numbers, logos or watermarks; screens show
+  only soft abstract shapes.
+  ```
+
+### DAY-CALL
+- **File:** `src/assets/photos/day-call.png`
+- **Render:** 1536×1024, quality high
+- **Reference:** `meta/photos-source/one-desk.png`
+- **Used in:** the morning time-lapse, frame "09:46 on a phone call"
+- **Prompt:**
+  ```
+  The man seated at his desk in the foreground, leaning back in the chair and turned slightly
+  toward the window, holding a phone to his ear with one hand; the laptop open in front of him.
+  Mid-morning: bright, soft daylight.
+  A still from a fixed office camera: exactly the same camera position, lens, height and framing
+  as the reference photograph, with the same furniture in exactly the same places; nothing in
+  the room moves except what is described here. The room is the reference's bright open-plan
+  office: tall windows on the right, light-oak desks with white drawer pedestals and low
+  dark-grey screens, a black mesh chair, the round side table with the small amber mug and the
+  navy notebook, the framed navy print, the doorway at the back opening onto a corridor. No
+  other people anywhere in the room or the corridor.
+  The one person is the man from the reference photograph: in his thirties, short dark hair, a
+  navy crew-neck sweater and dark trousers. Anonymous: seen from behind or in profile at a
+  distance, no clearly identifiable face, never looking at the camera. Anatomically correct
+  natural hands with exactly five fingers on each hand, only two arms and two hands.
+  Photorealistic editorial photograph, full-frame camera, 35mm lens, soft diffuse daylight, no
+  harsh sun. Cool, calm palette: white and pale blue-grey surfaces (#F5F8FB, #EDF2F7), muted
+  slate-blue accents (#1D5F96), deep navy shadows (#0A1622), one small warm amber object, the
+  mug (#B45309). Natural and unposed, documentary feel, very fine film grain. Calm and
+  respectful; not a surveillance image: no CCTV look, no fisheye, no night vision, no boxes,
+  labels or overlays. No legible text, lettering, numbers, logos or watermarks; screens show
+  only soft abstract shapes.
+  ```
+
+### DAY-STAND
+- **File:** `src/assets/photos/day-stand.png`
+- **Render:** 1536×1024, quality high
+- **Reference:** `meta/photos-source/one-desk.png`
+- **Used in:** the morning time-lapse, frame "10:12 stood up"
+- **Prompt:**
+  ```
+  The man rising from the chair at his desk in the foreground, halfway up, one hand on the
+  desk, the laptop now closed; the chair rolling back behind him.
+  Late morning: bright, clear daylight.
+  A still from a fixed office camera: exactly the same camera position, lens, height and framing
+  as the reference photograph, with the same furniture in exactly the same places; nothing in
+  the room moves except what is described here. The room is the reference's bright open-plan
+  office: tall windows on the right, light-oak desks with white drawer pedestals and low
+  dark-grey screens, a black mesh chair, the round side table with the small amber mug and the
+  navy notebook, the framed navy print, the doorway at the back opening onto a corridor. No
+  other people anywhere in the room or the corridor.
+  The one person is the man from the reference photograph: in his thirties, short dark hair, a
+  navy crew-neck sweater and dark trousers. Anonymous: seen from behind or in profile at a
+  distance, no clearly identifiable face, never looking at the camera. Anatomically correct
+  natural hands with exactly five fingers on each hand, only two arms and two hands.
+  Photorealistic editorial photograph, full-frame camera, 35mm lens, soft diffuse daylight, no
+  harsh sun. Cool, calm palette: white and pale blue-grey surfaces (#F5F8FB, #EDF2F7), muted
+  slate-blue accents (#1D5F96), deep navy shadows (#0A1622), one small warm amber object, the
+  mug (#B45309). Natural and unposed, documentary feel, very fine film grain. Calm and
+  respectful; not a surveillance image: no CCTV look, no fisheye, no night vision, no boxes,
+  labels or overlays. No legible text, lettering, numbers, logos or watermarks; screens show
+  only soft abstract shapes.
+  ```
+
+### DAY-LEAVE
+- **File:** `src/assets/photos/day-leave.png`
+- **Render:** 1536×1024, quality high
+- **Reference:** `meta/photos-source/one-desk.png`
+- **Used in:** the morning time-lapse, frame "10:13 left"
+- **Prompt:**
+  ```
+  The man walking away from his desk toward the doorway at the back, the bag over his
+  shoulder, seen from behind, mid-stride; the chair left turned out from the desk.
+  Late morning: bright, clear daylight.
+  A still from a fixed office camera: exactly the same camera position, lens, height and framing
+  as the reference photograph, with the same furniture in exactly the same places; nothing in
+  the room moves except what is described here. The room is the reference's bright open-plan
+  office: tall windows on the right, light-oak desks with white drawer pedestals and low
+  dark-grey screens, a black mesh chair, the round side table with the small amber mug and the
+  navy notebook, the framed navy print, the doorway at the back opening onto a corridor. No
+  other people anywhere in the room or the corridor.
+  The one person is the man from the reference photograph: in his thirties, short dark hair, a
+  navy crew-neck sweater and dark trousers. Anonymous: seen from behind or in profile at a
+  distance, no clearly identifiable face, never looking at the camera. Anatomically correct
+  natural hands with exactly five fingers on each hand, only two arms and two hands.
+  Photorealistic editorial photograph, full-frame camera, 35mm lens, soft diffuse daylight, no
+  harsh sun. Cool, calm palette: white and pale blue-grey surfaces (#F5F8FB, #EDF2F7), muted
+  slate-blue accents (#1D5F96), deep navy shadows (#0A1622), one small warm amber object, the
+  mug (#B45309). Natural and unposed, documentary feel, very fine film grain. Calm and
+  respectful; not a surveillance image: no CCTV look, no fisheye, no night vision, no boxes,
+  labels or overlays. No legible text, lettering, numbers, logos or watermarks; screens show
+  only soft abstract shapes.
+  ```
+
+### DAY-EMPTY
+- **File:** `src/assets/photos/day-empty.png`
+- **Render:** 1536×1024, quality high
+- **Reference:** `meta/photos-source/one-desk.png`
+- **Used in:** the morning time-lapse, frame the end: "the picture is dropped, the rows stay"
+- **Prompt:**
+  ```
+  The same view with nobody in it: the desk in the foreground empty, the laptop closed, the
+  chair turned out from the desk where he left it, the amber mug on the side table. Quiet.
+  Late morning: bright, clear daylight.
+  A still from a fixed office camera: exactly the same camera position, lens, height and framing
+  as the reference photograph, with the same furniture in exactly the same places; nothing in
+  the room moves except what is described here. The room is the reference's bright open-plan
+  office: tall windows on the right, light-oak desks with white drawer pedestals and low
+  dark-grey screens, a black mesh chair, the round side table with the small amber mug and the
+  navy notebook, the framed navy print, the doorway at the back opening onto a corridor. No
+  other people anywhere in the room or the corridor.
+  Photorealistic editorial photograph, full-frame camera, 35mm lens, soft diffuse daylight, no
+  harsh sun. Cool, calm palette: white and pale blue-grey surfaces (#F5F8FB, #EDF2F7), muted
+  slate-blue accents (#1D5F96), deep navy shadows (#0A1622), one small warm amber object, the
+  mug (#B45309). Natural and unposed, documentary feel, very fine film grain. Calm and
+  respectful; not a surveillance image: no CCTV look, no fisheye, no night vision, no boxes,
+  labels or overlays. No legible text, lettering, numbers, logos or watermarks; screens show
+  only soft abstract shapes.
+  ```
+
 ## Drawn motifs (the fallbacks, and the monitor's own vocabulary)
 
 | Motif | Where | What it shows | What the monitor really draws |

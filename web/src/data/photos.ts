@@ -47,6 +47,23 @@ export const SLOTS = {
   'computer-work': { slug: 'cap-computer-work', alt: 'Generated illustration: a person seated at a desk, typing at a keyboard in front of a monitor.', position: 'center 45%', tag: 'P2 sitting | working', tagTone: 'sitting' },
   privacy: { slug: 'privacy-room', alt: 'Generated illustration: an empty meeting room after a meeting: chairs pushed back, a laptop with a small webcam on the table, daylight from the window.', position: 'center 50%' },
   getStarted: { slug: 'getstarted-desk', alt: 'Generated illustration: a laptop on a tidy desk with a small webcam on a mini tripod beside it, a notebook, a plant and an amber mug.', position: '70% 50%' },
+  // "One office" (round 3, meta/ASSETS.md): the hero's own office, rendered with the hero photo as
+  // a reference, so every picture on the landing is one place, one light and the same three people
+  'one-desk': { slug: 'one-desk', alt: 'Generated illustration: a man in a navy sweater working on a laptop at an oak desk, seen from behind; across the bright office a man stands at the window on a phone call and a woman in a camel coat walks toward the doorway.', position: '46% 62%' },
+  'one-camera': { slug: 'one-camera', alt: 'Generated illustration: a small black webcam on a mini tripod at the end of a desk, looking into the bright office, where one man works at a laptop, another talks on the phone by the window and a woman walks toward the doorway.', position: '80% 60%' },
+  'one-people': { slug: 'one-people', alt: 'Generated illustration: the bright office seen across the room: a man working at a laptop, a man standing by the window on a phone call, and a woman in a camel coat walking down the corridor.', position: '70% 50%' },
+  'one-things': { slug: 'one-things', alt: 'Generated illustration: hands typing on a laptop at an oak desk, a phone lying beside it, an amber mug and a navy notebook; behind, a man on a phone call by the window and a woman walking away.', position: '50% 60%' },
+  // the morning time-lapse (meta/ASSETS.md "The morning, as a time-lapse"): one fixed camera, P3's
+  // morning from 08:58 to 10:13; DayTimeline plays them as the receipt prints. Reviewed 2026-12-03;
+  // day-sit and day-leave carry a continuity retouch (meta/ASSETS.md).
+  'day-arrive': { slug: 'day-arrive', alt: 'Generated illustration: the office early in the morning; a man in a navy sweater with a shoulder bag is in the doorway at the back, and his desk in front is still empty, the laptop closed.', position: '50% 50%' },
+  'day-sit': { slug: 'day-sit', alt: 'Generated illustration: the man lowering himself onto his desk chair, one hand on the armrest, the laptop open.', position: '50% 50%' },
+  'day-work': { slug: 'day-work', alt: 'Generated illustration: the man at his desk, typing on a laptop.', position: '50% 50%' },
+  'day-call': { slug: 'day-call', alt: 'Generated illustration: the man at his desk with a phone held to his ear, the laptop open in front of him.', position: '50% 50%' },
+  'day-stand': { slug: 'day-stand', alt: 'Generated illustration: the man getting up from his desk, one hand on it, the laptop closed.', position: '50% 50%' },
+  'day-leave': { slug: 'day-leave', alt: 'Generated illustration: the man walking away from his desk toward the doorway, a bag over his shoulder.', position: '50% 50%' },
+  'day-empty': { slug: 'day-empty', alt: 'Generated illustration: the same view with nobody in it: the laptop closed on the desk, the chair turned out.', position: '50% 50%' },
+  'one-rules': { slug: 'one-rules', alt: 'Generated illustration: a man in a navy sweater in the moment of sitting down on his desk chair, one hand on the desk; behind him a man on the phone by the window and a woman walking toward the doorway.', position: '52% 58%' },
 } satisfies Record<string, Slot>;
 
 export type SlotName = keyof typeof SLOTS;
