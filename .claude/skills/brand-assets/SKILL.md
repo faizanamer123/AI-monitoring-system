@@ -23,7 +23,7 @@ hide the door zone and camera line, which the monitor does not draw.
 Regenerate the dashboard shot after a dashboard change: screenshot `/dashboard/?sample` at
 1280 px wide, `deviceScaleFactor: 2`, reduced motion, with `.site-header` and `#sample-note`
 hidden and the band's top padding set to 40 px; clip from the top to 10 px below
-`.dash-grid`; then `sharp(png).resize({ width: 1800 }).webp({ quality: 92 })` →
+`.kpis`; then `sharp(png).resize({ width: 1800 }).webp({ quality: 92 })` →
 `src/assets/dashboard-sample.webp`. The caption under it keeps saying "Sample data".
 
 New raw brand files go to `web/meta/brand-source/` first; never straight into `public/`.

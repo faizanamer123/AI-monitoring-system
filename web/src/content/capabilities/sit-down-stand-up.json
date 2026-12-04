@@ -2,7 +2,7 @@
   "order": 2,
   "short": "Sit down / stand up",
   "title": "Sitting down and standing up",
-  "tagline": "Each sit-down and stand-up, logged with its time. Built-in rules by default; an optional trained model.",
+  "tagline": "The moment someone sits down or stands up, with its time.",
   "status": "default",
   "scored": "scored",
   "evidence": "sit-stand",

@@ -237,13 +237,13 @@ const floor = 262;
   .motif { display: block; width: 100%; height: 100%; }
   .motif :global(text) { font-family: var(--font-mono); }
   .motif :global(.fig-tag text) { fill: #0a1622; font-weight: 600; }
-  .motif :global(.fig-flash text) { fill: #0a1622; font-weight: 700; font-size: 12px; letter-spacing: 0.04em; }
+  .motif :global(.fig-flash text) { fill: #0a1622; font-weight: 700; font-size: var(--fs-label); letter-spacing: 0.04em; }
   .motif :global(.fig--ghost) { opacity: 0.32; }
-  .m-obj text { font-size: 11px; fill: #fde047; }
-  .m-zone-label { font-size: 11px; fill: #fbbf24; }
-  .m-mono { font-size: 13px; }
-  .m-small { font-size: 11px; }
-  .m-text { font-family: var(--font-sans) !important; font-size: 14px; font-weight: 600; }
+  .m-obj text { font-size: var(--fs-label); fill: #fde047; }
+  .m-zone-label { font-size: var(--fs-label); fill: #fbbf24; }
+  .m-mono { font-size: var(--fs-mono); }
+  .m-small { font-size: var(--fs-label); }
+  .m-text { font-family: var(--font-sans) !important; font-size: var(--fs-mono); font-weight: 600; }
 
   @media (prefers-reduced-motion: no-preference) {
     .motif--play :global(.fig-bone) { stroke-dasharray: 1; stroke-dashoffset: 1; animation: m-draw 900ms var(--ease-out-expo) forwards; animation-delay: calc(250ms + var(--i, 0) * 220ms); }

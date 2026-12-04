@@ -24,7 +24,17 @@ skeletons with fingertips highlighted, and per-hand id / handedness / gesture / 
 > computer work and entries/exits as rows instead of video. The website in [`web/`](web/)
 > explains it (landing page, setup guide with a four-question setup check) and its
 > dashboard reads the log: open `events.csv`, or follow a live run with
-> `python serve_dashboard.py` after `cd web && npm install && npm run build`.
+> `python serve_dashboard.py` after `cd web && npm install && npm run build`. While it runs,
+> the monitor also rewrites `live/<camera>.json` (who is in view right now, as body points and
+> labels, never images) for the dashboard's **Right now** view, and the dashboard shows the
+> door check-ins that `checkin.py` logs. **Process a video** in the dashboard's Open menu sends a
+> recording to the monitor on the same computer (start the server with the monitor's Python,
+> `.venv/bin/python serve_dashboard.py`); it plays out like a live camera and its copy is
+> deleted once processed. You tick what to look for, and only what is needed runs
+> (`office_monitor.py --features`): no object model without computer, phone or calls, no pose
+> model for a check-in alone. **Check-in by name** asks for at least 3 photos of each person to
+> recognise; they go into a faces folder made for that one video and are deleted with it
+> (needs `onnxruntime` from `requirements.txt`; the face models download on first use).
 > See [`web/README.md`](web/README.md).
 
 ---

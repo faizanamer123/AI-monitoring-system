@@ -11,6 +11,8 @@
  *   activity  on_call / using_phone / working, start..end, in parallel with posture
  *   change    a moment: "sit down" | "stand up" | "enter" | "exit"
  *   left      the id was lost (label: "edge" | "inside" | ""), timed at the last sighting
+ *   conversation  a stretch in conversation, label "with P5"; one row for each of the two
+ *             people (office/talking.py: close together, facing, not walking, for seconds)
  */
 
 export const COLUMNS = ['session', 'source', 'person', 'kind', 'label', 'start', 'end', 'duration'] as const;
@@ -47,11 +49,20 @@ export const LABELS: Record<string, string> = {
   'stand up': 'Stood up',
   appeared: 'Appeared',
   left: 'Left view',
+  conversation: 'In conversation',
   edge: 'at the edge or a door',
   inside: 'not at the edge or a door',
 };
 
-export const label = (key: string) => LABELS[key] ?? key;
+/** The plain word for a label; a label from a file that is not one of ours ("constructor",
+ *  "__proto__", anything) is shown as it is, never looked up on Object.prototype. */
+export const label = (key: string) => (Object.hasOwn(LABELS, key) ? LABELS[key] : key);
+
+/** Add to a tally keyed by labels from a file, counting only its own keys: "constructor" or
+ *  "toString" in a log starts at 0 like any other label instead of reading Object.prototype. */
+const bump = (out: Record<string, number>, key: string, by: number) => {
+  out[key] = (Object.hasOwn(out, key) ? out[key] : 0) + by;
+};
 
 /* ------------------------------------------------------------------ parsing */
 
@@ -199,7 +210,7 @@ export function totalsOf(events: MonitorEvent[]): Map<string, Record<string, num
     if (e.kind !== 'posture' && e.kind !== 'activity') continue;
     const key = personKey(e);
     const t = totals.get(key) ?? {};
-    t[e.label] = (t[e.label] ?? 0) + e.duration;
+    bump(t, e.label, e.duration);
     totals.set(key, t);
   }
   return totals;
@@ -208,14 +219,14 @@ export function totalsOf(events: MonitorEvent[]): Map<string, Record<string, num
 export function sumLabels(events: MonitorEvent[]): Record<string, number> {
   const out: Record<string, number> = {};
   for (const e of events) {
-    if (e.kind === 'posture' || e.kind === 'activity') out[e.label] = (out[e.label] ?? 0) + e.duration;
+    if (e.kind === 'posture' || e.kind === 'activity') bump(out, e.label, e.duration);
   }
   return out;
 }
 
 export function countMoments(events: MonitorEvent[]): Record<string, number> {
   const out: Record<string, number> = { enter: 0, exit: 0, 'sit down': 0, 'stand up': 0 };
-  for (const e of events) if (e.kind === 'change') out[e.label] = (out[e.label] ?? 0) + 1;
+  for (const e of events) if (e.kind === 'change') bump(out, e.label, 1);
   return out;
 }
 
@@ -245,10 +256,11 @@ export const METRICS = {
   sitting: { name: 'People seated', short: 'Seated' },
   working: { name: 'People working at a computer', short: 'At a computer' },
   phone: { name: 'People on the phone', short: 'On the phone' },
+  talking: { name: 'People in conversation', short: 'In conversation' },
 } as const;
 export type Metric = keyof typeof METRICS;
 
-const METRIC_ROWS: Record<Exclude<Metric, 'inview'>, (e: MonitorEvent) => boolean> = {
+const METRIC_ROWS: Record<Exclude<Metric, 'inview' | 'talking'>, (e: MonitorEvent) => boolean> = {
   sitting: (e) => e.kind === 'posture' && e.label === 'sitting',
   working: (e) => e.kind === 'activity' && e.label === 'working',
   phone: (e) => e.kind === 'activity' && (e.label === 'using_phone' || e.label === 'on_call'),
@@ -256,7 +268,57 @@ const METRIC_ROWS: Record<Exclude<Metric, 'inview'>, (e: MonitorEvent) => boolea
 
 export function metricSteps(metric: Metric, events: MonitorEvent[], presence: Presence[]): [number, number][] {
   if (metric === 'inview') return occupancyOf(presence);
+  // someone talking with two people at once has two rows; count them once
+  if (metric === 'talking') return stepsOf([...talkSpansOf(events).values()].flat());
   return stepsOf(events.filter(METRIC_ROWS[metric]).map((e) => [e.start, e.end]));
+}
+
+/** Overlapping intervals merged into one, sorted. */
+export function mergeSpans(spans: [number, number][]): [number, number][] {
+  const out: [number, number][] = [];
+  for (const [a, b] of [...spans].sort((x, y) => x[0] - y[0])) {
+    const last = out[out.length - 1];
+    if (last && a <= last[1]) last[1] = Math.max(last[1], b);
+    else out.push([a, b]);
+  }
+  return out;
+}
+
+/** Per person: the stretches they were in conversation with anyone, merged. */
+export function talkSpansOf(events: MonitorEvent[]): Map<string, [number, number][]> {
+  const raw = new Map<string, [number, number][]>();
+  for (const e of events) {
+    if (e.kind !== 'conversation' || !(e.end > e.start)) continue;
+    raw.set(personKey(e), [...(raw.get(personKey(e)) ?? []), [e.start, e.end]]);
+  }
+  return new Map([...raw].map(([k, v]) => [k, mergeSpans(v)]));
+}
+
+/** Seconds each person spent in conversation (with anyone), counted once. */
+export function talkTotalsOf(events: MonitorEvent[]): Map<string, number> {
+  return new Map([...talkSpansOf(events)].map(([k, v]) => [k, v.reduce((n, [a, b]) => n + (b - a), 0)]));
+}
+
+export interface Conversation { source: string; a: number; b: number; start: number; end: number }
+
+/** "with P5" -> 5, or null when the label is not a partner. */
+export const partnerOf = (labelText: string) => {
+  const m = /^with P(\d+)$/.exec(labelText.trim());
+  return m ? Number(m[1]) : null;
+};
+
+/** Each conversation once: the monitor writes one row per person, the same times on both. */
+export function conversationsOf(events: MonitorEvent[]): Conversation[] {
+  const seen = new Map<string, Conversation>();
+  for (const e of events) {
+    if (e.kind !== 'conversation') continue;
+    const other = partnerOf(e.label);
+    if (other === null) continue;
+    const [a, b] = e.person < other ? [e.person, other] : [other, e.person];
+    const key = `${e.source}\u0000${a}\u0000${b}\u0000${e.start}\u0000${e.end}`;
+    if (!seen.has(key)) seen.set(key, { source: e.source, a, b, start: e.start, end: e.end });
+  }
+  return [...seen.values()].sort((x, y) => x.source.localeCompare(y.source, 'en', { numeric: true }) || x.start - y.start);
 }
 
 /** The count a step series holds at time t. */

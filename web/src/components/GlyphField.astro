@@ -1,76 +1,128 @@
 ---
 /**
- * A field of faint line drawings for light sections (user, 2026-11-14: "use bg svgs wrt to
- * website when there is a light section so the bg doesn't feel empty"), as the reference sites'
- * slowly tilting glyphs. Every drawing comes from the monitor's own vocabulary: tracker corners,
- * a body skeleton, list rows, a door swing, a chair, time bars, a phone, a clock, a laptop, a
- * label chip, and one amber moment. They sit along the left and right edges, away from the text,
- * tilt ±6° over 14–26 s, stop under reduced motion; half are hidden below 1100 px and all on phones.
- * Place inside a section's `.section__bg`. Positions are fixed by `seed`, so the page never
- * changes between builds.
+ * Line drawings for the paper sections (user, 2026-11-14: light sections must not feel empty;
+ * meta/COMPETITION.md: "finer, larger line drawings in the margins of paper sections").
+ * Hairline drawings (1 px at any size) from the monitor's own vocabulary: a seated and a walking
+ * COCO-17 body from lib/poses, an office chair, a door swing in plan, a desk, the camera and its
+ * view, a clock at 08:59, tracker brackets, a time ruler, receipt rows. Quiet ink and still:
+ * they never move and never sit behind text.
+ *
+ * Two ways to place them:
+ *  - `items`: explicit spots chosen by the section, in places it knows are empty (never behind
+ *    text). Each item can be hidden below a width.
+ *  - `seed` / `count`: the old behaviour (Get started), spread along the left and right page
+ *    margins outside the content column; hidden where the margins are too narrow.
+ * Place inside a section's background layer (`.section__bg` or any positioned, inset:0 box).
  */
-interface Props { seed?: number; count?: number; warm?: boolean }
-const { seed = 1, count = 6, warm = false } = Astro.props;
+import { place, SKELETON, type Pt } from '../lib/poses';
 
-const G: Record<string, string> = {
-  bracket: '<path d="M8 17v-6a3 3 0 0 1 3-3h6M31 8h6a3 3 0 0 1 3 3v6M40 31v6a3 3 0 0 1-3 3h-6M17 40h-6a3 3 0 0 1-3-3v-6"/><path d="M8 3h13"/>',
-  skeleton: '<circle cx="24" cy="9" r="4"/><path d="M24 13v13M24 17l-8 7M24 17l8 7M24 26l-6 14M24 26l6 14"/><g fill="currentColor" stroke="none"><circle cx="16" cy="24" r="1.6"/><circle cx="32" cy="24" r="1.6"/><circle cx="18" cy="40" r="1.6"/><circle cx="30" cy="40" r="1.6"/></g>',
-  rows: '<path d="M6 12h6M17 12h25M6 24h6M17 24h18M6 36h6M17 36h22"/>',
-  door: '<path d="M4 40h14M30 40h14M18 40V24"/><path d="M18 24a16 16 0 0 1 16 16" stroke-dasharray="3 3"/>',
-  chair: '<path d="M15 6v22h18M15 28v14M33 28v14M15 35h18"/>',
-  timeline: '<path d="M6 15h13M24 15h18M6 25h23M34 25h8M6 35h8M19 35h23" stroke-width="3"/>',
-  phone: '<rect x="15" y="5" width="18" height="38" rx="4"/><path d="M21.5 37.5h5"/>',
-  clock: '<circle cx="24" cy="24" r="16"/><path d="M24 14v10l7 5"/>',
-  laptop: '<rect x="10" y="11" width="28" height="19" rx="2"/><path d="M5 37h38"/>',
-  tag: '<rect x="5" y="17" width="38" height="14" rx="7"/><circle cx="12" cy="24" r="2.4" fill="currentColor" stroke="none"/><path d="M18 24h18"/>',
-  moment: '<circle cx="24" cy="24" r="5" fill="currentColor" stroke="none"/><circle cx="24" cy="24" r="12"/>',
+export type GlyphKind =
+  | 'sit' | 'walk' | 'chair' | 'door' | 'desk' | 'camera' | 'clock' | 'brackets' | 'ruler' | 'rows' | 'moment';
+export interface GlyphItem {
+  kind: GlyphKind;
+  /** CSS left/top of the drawing's centre, e.g. '8%' or 'calc(100% - 9rem)' */
+  x: string; y: string;
+  /** px */
+  size: number;
+  rot?: number;
+  /** hide below this viewport width (px) */
+  minWidth?: number;
+}
+interface Props { seed?: number; count?: number; warm?: boolean; items?: GlyphItem[] }
+const { seed = 1, count = 6, warm = false, items } = Astro.props;
+
+const f = (n: number) => n.toFixed(1);
+const body = (pose: 'sitting' | 'walking', x: number, y: number, s: number, mirror = false) => {
+  const p = place(pose, x, y, s, mirror);
+  const bones = SKELETON.map(([a, b]) => `M${f(p.pts[a][0])} ${f(p.pts[a][1])}L${f(p.pts[b][0])} ${f(p.pts[b][1])}`).join('');
+  const sh: Pt = [(p.pts[5][0] + p.pts[6][0]) / 2, (p.pts[5][1] + p.pts[6][1]) / 2];
+  const joints = p.pts.slice(5).map(([cx, cy]) => `<circle cx="${f(cx)}" cy="${f(cy)}" r="1.5" class="gf-dot"/>`).join('');
+  return `<circle cx="${f(p.head[0])}" cy="${f(p.head[1])}" r="${f(6.5 * s)}"/><path d="${bones}M${f(sh[0])} ${f(sh[1])}L${f(p.head[0])} ${f(p.head[1] + 6.5 * s)}"/>${joints}`;
 };
-const KINDS = ['bracket', 'skeleton', 'rows', 'door', 'chair', 'timeline', 'phone', 'clock', 'laptop', 'tag'];
 
+// every drawing in a 120 x 120 box
+const G: Record<GlyphKind, string> = {
+  sit: `<path d="M44 96h42M80 96V58M50 96v18M84 96v18" class="gf-soft"/>${body('sitting', 74, 92, 0.95, true)}`,
+  walk: body('walking', 60, 66, 0.92),
+  chair:
+    '<path d="M38 22c0-6 4-9 10-9h22c6 0 9 3 9 9v30c0 5-3 8-8 8H47c-6 0-9-3-9-8z"/><path d="M30 66h58M34 66c0 6 4 9 10 9h30c6 0 10-3 10-9"/>' +
+    '<path d="M59 75v18M59 93l-24 9M59 93l24 9M59 93v12"/><circle cx="33" cy="104" r="3"/><circle cx="85" cy="104" r="3"/><circle cx="59" cy="108" r="3"/>' +
+    '<path d="M86 52v-9h8" class="gf-soft"/>',
+  door:
+    '<path d="M10 92h34M76 92h34M44 92V88M76 92V88"/><path d="M44 92L44 34" /><path d="M44 34a58 58 0 0 1 58 58" stroke-dasharray="3 4"/>' +
+    '<path d="M30 26h76v80H30z" stroke-dasharray="2 5" class="gf-soft"/>',
+  desk:
+    '<path d="M14 72h92M20 72v38M100 72v38M74 72v38M74 86h26M74 98h26"/><rect x="40" y="30" width="40" height="26" rx="2"/><path d="M60 56v10M50 66h20M30 70h18"/>' +
+    '<path d="M46 38h18M46 44h26M46 50h12" class="gf-soft"/>',
+  camera:
+    '<path d="M18 14v14M10 14h16"/><rect x="12" y="28" width="26" height="15" rx="4"/><circle cx="31" cy="35.5" r="3.5"/>' +
+    '<path d="M38 36L112 78M38 40L80 112" stroke-dasharray="3 4" class="gf-soft"/><path d="M84 92l8-2 3 8" class="gf-soft"/>',
+  clock:
+    '<circle cx="60" cy="60" r="44"/><circle cx="60" cy="60" r="2.5" class="gf-dot"/>' +
+    Array.from({ length: 12 }, (_, i) => {
+      const a = (i / 12) * Math.PI * 2;
+      const r1 = i % 3 === 0 ? 34 : 38;
+      return `<path d="M${f(60 + Math.sin(a) * r1)} ${f(60 - Math.cos(a) * r1)}L${f(60 + Math.sin(a) * 41)} ${f(60 - Math.cos(a) * 41)}"/>`;
+    }).join('') +
+    // 08:59: the minute hand at 59, the hour hand nearly at 9
+    `<path d="M60 60L${f(60 + Math.sin((59 / 60) * Math.PI * 2) * 32)} ${f(60 - Math.cos((59 / 60) * Math.PI * 2) * 32)}"/>` +
+    `<path d="M60 60L${f(60 + Math.sin(((8 + 59 / 60) / 12) * Math.PI * 2) * 22)} ${f(60 - Math.cos(((8 + 59 / 60) / 12) * Math.PI * 2) * 22)}"/>`,
+  brackets:
+    '<path d="M22 40V28a6 6 0 0 1 6-6h12M80 22h12a6 6 0 0 1 6 6v12M98 80v12a6 6 0 0 1-6 6H80M40 98H28a6 6 0 0 1-6-6V80"/>' +
+    '<rect x="22" y="6" width="54" height="11" rx="5.5" class="gf-soft"/><circle cx="29" cy="11.5" r="2" class="gf-dot"/>',
+  ruler:
+    '<path d="M6 84h108"/>' + Array.from({ length: 10 }, (_, i) => `<path d="M${6 + i * 12} 84v${i % 2 ? 4 : 7}"/>`).join('') +
+    '<path d="M14 70h52M44 58h22M70 58h30M24 46h70" stroke-width="1"/><path d="M14 66v8M66 66v8M44 54v8M66 54v8M70 54v8M100 54v8M24 42v8M94 42v8" class="gf-soft"/>',
+  rows:
+    '<path d="M14 24h14M36 24h52M96 24h10M14 40h14M36 40h38M96 40h10M14 56h14M36 56h58M14 72h14M36 72h30M96 72h10M14 88h14M36 88h46"/>' +
+    '<path d="M10 10h100M10 102h100" stroke-dasharray="2 4" class="gf-soft"/>',
+  moment: '<circle cx="60" cy="60" r="9" class="gf-dot"/><circle cx="60" cy="60" r="26"/><circle cx="60" cy="60" r="44" stroke-dasharray="2 5" class="gf-soft"/>',
+};
+
+// the seeded margin layout (Get started): positions fixed by `seed`, so pages never change between builds
+const KINDS: GlyphKind[] = ['brackets', 'sit', 'rows', 'door', 'chair', 'ruler', 'camera', 'clock', 'desk', 'walk'];
 let a = (seed * 7919) % 233280;
 const rnd = () => { a = (a * 9301 + 49297) % 233280; return a / 233280; };
-const items = Array.from({ length: count }, (_, i) => {
-  const left = i % 2 === 0;
-  return {
-    left,
-    x: rnd(),
-    y: 5 + (i / Math.max(1, count - 1)) * 88 + (rnd() - 0.5) * 5,
-    size: 42 + Math.round(rnd() * 34),
-    rot: Math.round((rnd() - 0.5) * 26),
-    dur: (14 + rnd() * 12).toFixed(1),
-    delay: (-rnd() * 20).toFixed(1),
-    kind: KINDS[(i * 3 + seed) % KINDS.length],
-  };
-});
-if (warm && items.length > 2) items[1 + Math.floor(rnd() * (items.length - 2))].kind = 'moment';
+const seeded = items ? [] : Array.from({ length: count }, (_, i) => ({
+  left: i % 2 === 0,
+  x: rnd(),
+  y: 6 + (i / Math.max(1, count - 1)) * 86 + (rnd() - 0.5) * 5,
+  rot: Math.round((rnd() - 0.5) * 16),
+  kind: KINDS[(i * 3 + seed) % KINDS.length] as GlyphKind,
+}));
+if (warm && seeded.length > 2) seeded[1 + Math.floor(rnd() * (seeded.length - 2))].kind = 'moment';
 ---
-<div class="gf" aria-hidden="true">
-  {items.map((g) => (
-    <span class:list={['gf__g', g.left ? 'gf__g--l' : 'gf__g--r', { 'gf__g--moment': g.kind === 'moment', 'gf__g--edge': g.y < 14 || g.y > 86 }]} style={`--x:${g.x.toFixed(2)};top:${g.y.toFixed(1)}%;--size:${g.size}px;--rot:${g.rot}deg;--dur:${g.dur}s;--delay:${g.delay}s`}>
-      <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" set:html={G[g.kind]} />
-    </span>
-  ))}
+<div class:list={['gf', { 'gf--placed': !!items }]} aria-hidden="true">
+  {items
+    ? items.map((g, i) => (
+        <span class:list={['gf__g', g.minWidth && `gf__g--min${g.minWidth}`]} style={`left:${g.x};top:${g.y};--size:${g.size}px;--rot:${g.rot ?? 0}deg;--i:${i}`}>
+          <svg viewBox="0 0 120 120" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" set:html={G[g.kind]} />
+        </span>
+      ))
+    : seeded.map((g, i) => (
+        <span class:list={['gf__g', 'gf__g--seed', g.left ? 'gf__g--l' : 'gf__g--r', { 'gf__g--edge': g.y < 14 || g.y > 86 }]} style={`--x:${g.x.toFixed(2)};top:${g.y.toFixed(1)}%;--rot:${g.rot}deg;--i:${i}`}>
+          <svg viewBox="0 0 120 120" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" set:html={G[g.kind]} />
+        </span>
+      ))}
 </div>
 
 <style>
-  /* the drawings live in the page margins, outside the content column, so they never touch a card;
-     where the margins are narrow only the ones in a section's top and bottom padding stay */
-  .gf { --gutter-w: max(0px, calc((100% - var(--container)) / 2)); position: absolute; inset: 0; overflow: hidden; color: rgb(var(--primary-rgb) / 0.16); }
-  .gf__g {
-    position: absolute; aspect-ratio: 1; width: clamp(28px, calc(var(--gutter-w) * 0.55), var(--size));
-    transform: translate(-50%, -50%) rotate(var(--rot));
-  }
-  .gf__g--l { left: calc(var(--gutter-w) * (0.3 + var(--x) * 0.4)); }
-  .gf__g--r { left: calc(100% - var(--gutter-w) * (0.3 + var(--x) * 0.4)); }
-  .gf__g svg { position: static; width: 100%; height: 100%; }
-  .gf__g--moment { color: rgb(var(--primary-rgb) / 0.22); }
-  @media (prefers-reduced-motion: no-preference) {
-    .gf__g { animation: gf-tilt var(--dur) ease-in-out 0s 1 alternate; }
-  }
-  @keyframes gf-tilt {
-    from { transform: translate(-50%, -50%) rotate(calc(var(--rot) - 6deg)); }
-    to { transform: translate(-50%, -50%) rotate(calc(var(--rot) + 6deg)); }
-  }
-  @media (max-width: 1339px) { .gf__g:not(.gf__g--edge) { display: none; } .gf__g--l { left: 3%; } .gf__g--r { left: 97%; } .gf__g { width: 30px; } }
-  @media (max-width: 699px) { .gf { display: none; } }
+  .gf { position: absolute; inset: 0; overflow: hidden; pointer-events: none; color: rgb(10 22 34 / 0.15); }
+  .gf__g { position: absolute; width: var(--size, 120px); aspect-ratio: 1; transform: translate(-50%, -50%) rotate(var(--rot)); }
+  .gf__g svg { position: static; display: block; width: 100%; height: 100%; overflow: visible; }
+  .gf__g svg :global(*) { vector-effect: non-scaling-stroke; }
+  .gf__g svg :global(.gf-soft) { opacity: 0.6; }
+  .gf__g svg :global(.gf-dot) { fill: currentColor; stroke: none; }
+
+  /* the seeded margin layout: inside the page margins only, sized to them */
+  /* centred between 30 % and 50 % of the margin and at most 60 % of it wide, so it never reaches the column */
+  .gf__g--seed { --gutter-w: max(0px, calc((100% - var(--container)) / 2)); width: clamp(40px, calc(var(--gutter-w) * 0.6), 120px); }
+  .gf__g--l { left: calc(max(0px, (100% - var(--container)) / 2) * (0.3 + var(--x) * 0.2)); }
+  .gf__g--r { left: calc(100% - max(0px, (100% - var(--container)) / 2) * (0.3 + var(--x) * 0.2)); }
+
+  @media (max-width: 1339px) { .gf__g--seed:not(.gf__g--edge) { display: none; } .gf__g--seed { width: 48px; } .gf__g--l { left: 3%; } .gf__g--r { left: 97%; } }
+  @media (max-width: 1199px) { .gf__g--min1200 { display: none; } }
+  @media (max-width: 1023px) { .gf__g--min1024 { display: none; } }
+  @media (max-width: 767px) { .gf__g--min768 { display: none; } }
+  @media (max-width: 699px) { .gf__g--seed { display: none; } }
 </style>
