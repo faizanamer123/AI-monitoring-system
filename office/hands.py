@@ -21,6 +21,8 @@ class HandFinder:
     def __init__(self, weights=DEFAULT_WEIGHTS, conf=0.2, imgsz=448, device="auto",
                  every_s=0.33, hold_s=1.0, crop_margin=0.35):
         from ultralytics import YOLO
+        from office.offline import no_usage_events
+        no_usage_events()     # Ultralytics reports usage to Google unless told not to
 
         from detect_hands import yolo_device
 

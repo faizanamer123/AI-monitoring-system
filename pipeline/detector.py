@@ -43,6 +43,8 @@ class HandDetector:
             self.mp_hands = shared or MediaPipeHands(model_path, max_hands, threshold, video_mode)
         elif backend == "yolo":
             from ultralytics import YOLO
+            from office.offline import no_usage_events
+            no_usage_events()     # Ultralytics reports usage to Google unless told not to
 
             from detect_hands import yolo_device
 

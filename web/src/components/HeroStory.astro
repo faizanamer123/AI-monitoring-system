@@ -1,0 +1,306 @@
+---
+/**
+ * The landing hero as a short film in three acts (web/meta/COMPETITION.md, signature 1: "the frame
+ * becomes a row"; the jury, 2026-12-02: "make the hero the transformation").
+ *   Act 1, the frame: the generated office photo with the tracker's boxes (standing in violet).
+ *   Act 2, what it sees: the photo darkens away and the pose model's real output for this picture
+ *          (src/data/heroPose.json) draws on as stick figures; the labels grow into plain words.
+ *   Act 3, what it keeps: the figures fly into printed rows on a paper strip. "That's all it keeps."
+ * Every word is in normal document flow, so any screenshot shows all of it. On wide screens with
+ * motion allowed one picture (the stage) stays pinned beside the words and follows --hs-p (0..1),
+ * written by one passive, rAF-throttled scroll handler (scripts/shell/scroll.ts); CSS derives the
+ * rest. Phones, tablets, reduced motion and no JavaScript get the three acts as still panels.
+ */
+import Icon from './Icon.astro';
+import StoryVisual from './shell/StoryVisual.astro';
+import { FIGURES, TONE } from './shell/story';
+import { url } from '../lib/url';
+---
+<section class="hs hero on-ink grain" aria-labelledby="hero-title" data-sx-surface="photo" data-signature="frame-to-row" data-hero-story>
+  <div class="hero__bg hs__bg" aria-hidden="true">
+    <svg class="hs__dots" preserveAspectRatio="none" focusable="false">
+      <defs>
+        <pattern id="hs-dots" width="28" height="28" patternUnits="userSpaceOnUse">
+          <circle cx="1.5" cy="1.5" r="1" fill="rgb(156 201 236 / 0.12)" />
+        </pattern>
+      </defs>
+      <rect width="100%" height="100%" fill="url(#hs-dots)" />
+    </svg>
+  </div>
+
+  <div class="hs__grid">
+    <h1 id="hero-title" class="hs__title display">
+      <span class="ln">It writes down</span>{' '}
+      <span class="ln">what happened,</span>{' '}
+      <span class="ln"><em>not what it saw.</em></span>
+    </h1>
+    <div class="hs__intro">
+      <p class="hs__lead">Point a webcam at a room or give it a recorded video, and Roomlog notes when people sit, stand, take a call, come in or leave.</p>
+      <div class="hs__ctas">
+        <a class="btn btn-cta btn-lg" href={url('dashboard/?sample')} data-cursor="sample data">Explore with sample data <Icon name="arrow" /></a>
+        <a class="link-arrow" href={url('get-started/')}>Get started <Icon name="arrow" /></a>
+      </div>
+    </div>
+    <figure class="hs__panel hs__panel--1"><StoryVisual variant="panel" state={1} /></figure>
+
+    <div class="hs__act hs__act--2">
+      <div class="hs__text reveal">
+        <p class="hs__label"><b>02</b> What it sees</p>
+        <h2>It sees <em>stick figures.</em></h2>
+        <p>Each person becomes a numbered stick figure, enough to tell sitting from standing or walking. These are the pose model’s real output for this picture.</p>
+        <ul class="hs__legend">
+          {FIGURES.map((f) => <li style={`--c:${TONE[f.tone].c}`}><i aria-hidden="true"></i><b>{f.id}</b> {f.words}</li>)}
+        </ul>
+      </div>
+      <figure class="hs__panel"><StoryVisual variant="panel" state={2} /></figure>
+    </div>
+
+    <div class="hs__act hs__act--3">
+      <div class="hs__text reveal">
+        <p class="hs__label"><b>03</b> What it keeps</p>
+        <h2>That’s all <em>it keeps.</em></h2>
+        <p>A time, a number and what happened. The picture is dropped, and video is saved only if you switch that on.</p>
+      </div>
+      <figure class="hs__panel"><StoryVisual variant="panel" state={3} /></figure>
+    </div>
+
+    <div class="hs__stage"><StoryVisual variant="stage" /></div>
+  </div>
+</section>
+
+<script>
+  import { onFrame, requestFrame } from '../scripts/shell/scroll';
+
+  const section = document.querySelector<HTMLElement>('[data-hero-story]');
+  if (section) {
+    const root = document.documentElement;
+    const wide = matchMedia('(min-width: 1024px) and (min-height: 640px)');
+    const pinned = () => root.classList.contains('motion-ok') && wide.matches;
+    const stage = section.querySelector<HTMLElement>('.hs__stage')!;
+    const sv = stage.querySelector<HTMLElement>('.sv')!;
+    const intro = section.querySelector<HTMLElement>('.hs__intro')!;
+    const grid = section.querySelector<HTMLElement>('.hs__grid')!;
+    const [act2, act3] = [...section.querySelectorAll<HTMLElement>('.hs__act')];
+    // scroll positions: the stage pins (a0), act 2 is centred (a1), act 3 is centred (a2), the stage
+    // has left the screen above (end)
+    let a0 = 0, a1 = 1, a2 = 2, end = Infinity, last = '', live = false;
+
+    // the film is live only while the reader is inside it: the pinned stage shows and the stills step
+    // aside (visibility also takes them out of the accessibility tree, so the rows are read once).
+    // Before the pin point and after the hero the stills stand in (see the CSS).
+    const setLive = (on: boolean) => { if (on !== live) { live = on; section.classList.toggle('is-live', on); } };
+
+    const top = (el: HTMLElement) => el.getBoundingClientRect().top + scrollY;
+    const centred = (el: HTMLElement) => top(el) + el.offsetHeight / 2 - innerHeight / 2;
+
+    // act 3: where each figure lands (its row's glyph) and where the frame folds to (the strip),
+    // measured with the stage held at its last state for one synchronous layout
+    const measureFlight = () => {
+      sv.classList.add('is-measuring');
+      const svg = sv.querySelector<SVGSVGElement>('.sv__figs')!;
+      const r = svg.getBoundingClientRect();
+      const vb = svg.viewBox.baseVal; // the crop of the photo the frame shows
+      const k = Math.max(r.width / vb.width, r.height / vb.height); // screen px per photo px (slice)
+      const ox = r.right - (vb.x + vb.width) * k; // xMax: the crop's right edge on the frame's
+      const oy = r.top + r.height / 2 - (vb.y + vb.height / 2) * k; // yMid
+      for (const g of sv.querySelectorAll<SVGGElement>('.sv__fig')) {
+        const glyph = sv.querySelector<SVGSVGElement>(`.sv__glyph[data-row="${g.dataset.row}"]`);
+        if (!glyph) continue;
+        const gr = glyph.getBoundingClientRect();
+        const bb = g.getBBox(); // the figure without its own transform, photo px
+        const tx = (gr.left + gr.width / 2 - ox) / k;
+        const ty = (gr.top + gr.height / 2 - oy) / k;
+        // the glyph draws the figure in its box less a 6 % margin on each side
+        const fs = gr.height / 1.12 / k / bb.height;
+        g.style.setProperty('--fx', (tx - (bb.x + bb.width / 2)).toFixed(1));
+        g.style.setProperty('--fy', (ty - (bb.y + bb.height / 2)).toFixed(1));
+        g.style.setProperty('--fs', fs.toFixed(4));
+      }
+      const view = sv.querySelector<HTMLElement>('.sv__view')!.getBoundingClientRect();
+      const st = sv.querySelector<HTMLElement>('.sv__strip')!.getBoundingClientRect();
+      sv.style.setProperty('--st-t', `${(st.top - view.top).toFixed(1)}px`);
+      sv.style.setProperty('--st-r', `${(view.right - st.right).toFixed(1)}px`);
+      sv.style.setProperty('--st-b', `${(view.bottom - st.bottom).toFixed(1)}px`);
+      sv.style.setProperty('--st-l', `${(st.left - view.left).toFixed(1)}px`);
+      sv.classList.remove('is-measuring');
+    };
+
+    const measure = () => {
+      if (!pinned()) { setLive(false); return; }
+      a0 = top(intro) - (parseFloat(getComputedStyle(stage).top) || 0);
+      a1 = Math.max(a0 + 1, centred(act2));
+      a2 = Math.max(a1 + 1, centred(act3));
+      end = top(grid) + grid.offsetHeight;
+      measureFlight();
+      requestFrame();
+    };
+
+    onFrame((y) => {
+      if (!pinned()) return;
+      setLive(y >= a0 - 1 && y < end);
+      // 0 until the stage pins, 1 when act 2's words are centred, 2 when act 3's are
+      const s = y <= a0 ? 0 : y <= a1 ? (y - a0) / (a1 - a0) : 1 + Math.min(1, (y - a1) / (a2 - a1));
+      const p = (s / 2).toFixed(4);
+      // set on the stage only: a property on the section made every element of the hero restyle
+      // on every scroll frame
+      if (p !== last) { stage.style.setProperty('--hs-p', p); last = p; }
+    });
+
+    let t = 0;
+    const later = () => { clearTimeout(t); t = window.setTimeout(measure, 120); };
+    addEventListener('resize', later, { passive: true });
+    wide.addEventListener('change', () => { if (!pinned()) { stage.style.removeProperty('--hs-p'); last = ''; setLive(false); } later(); });
+    addEventListener('load', measure);
+    document.fonts?.ready.then(measure);
+    measure();
+
+    // phones, tablets: each still plays its act once as it comes into view (its resting state is
+    // the finished act, so nothing waits on this)
+    if (root.classList.contains('motion-ok') && 'IntersectionObserver' in window) {
+      const io = new IntersectionObserver((entries) => {
+        for (const e of entries) {
+          if (!e.isIntersecting || pinned()) continue;
+          e.target.classList.add('is-playing');
+          io.unobserve(e.target);
+        }
+      }, { rootMargin: '0px 0px -6% 0px' });
+      section.querySelectorAll('.sv--s2, .sv--s3').forEach((el) => io.observe(el));
+    }
+  }
+</script>
+
+<style>
+  .hs {
+    --hs-p: 0;
+    color: var(--on-ink); overflow-x: clip;
+    background:
+      radial-gradient(55% 45% at 76% 46%, rgb(156 201 236 / 0.1), transparent 70%),
+      radial-gradient(90% 60% at 50% 115%, rgb(0 0 0 / 0.55), transparent 65%),
+      linear-gradient(180deg, var(--ink-0) 0%, #060c14 60%, var(--ink) 100%);
+    padding: calc(var(--header-h) + clamp(1.25rem, 3.5vw, 3.25rem)) 0 clamp(4rem, 8vw, 8rem);
+  }
+  .hs__bg { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
+  .hs__dots { position: absolute; inset: 0; width: 100%; height: 100%; -webkit-mask-image: radial-gradient(70% 55% at 70% 40%, #000, transparent 75%); mask-image: radial-gradient(70% 55% at 70% 40%, #000, transparent 75%); }
+  .hs__grid {
+    position: relative; z-index: 1; display: grid; grid-template-columns: minmax(0, 1fr); align-items: start;
+    width: min(100% - 2 * var(--gutter-wide), var(--container-wide)); margin-inline: auto;
+  }
+
+  /* ---------------------------------------------------------------- act 1: the words of the first screen */
+  .hs__title { margin: 0; color: #f6f9fb; }
+  .hs__title .ln { display: block; }
+  .hs__title em { color: var(--ink-accent); padding-right: 0.06em; }
+  .hs__intro { display: grid; gap: clamp(1.5rem, 2.5vw, 2.25rem); align-content: start; margin-top: clamp(1.5rem, 3vw, 2.75rem); }
+  .hs__lead { max-width: 31ch; font-size: var(--fs-lead); line-height: 1.5; color: var(--on-ink-2); }
+  .hs__ctas { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem 1.75rem; }
+  .hs__ctas .link-arrow { color: #f1f5f9; }
+
+  /* ---------------------------------------------------------------- acts 2 and 3 */
+  .hs__panel { margin: 0; }
+  .hs__panel--1 { margin-top: clamp(2.5rem, 6vw, 3.5rem); }
+  .hs__act { display: grid; gap: clamp(1.75rem, 4vw, 2.5rem); margin-top: clamp(4.5rem, 10vw, 8rem); }
+  .hs__text { display: grid; gap: 1.1rem; align-content: start; }
+  .hs__label { display: flex; align-items: center; gap: 0.9rem; font-family: var(--font-mono); font-size: var(--fs-label); font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: var(--on-ink-muted); }
+  .hs__label b { font-weight: 500; color: var(--ink-accent); }
+  .hs__label::after { content: ''; width: 2.5rem; height: 1px; background: rgb(255 255 255 / 0.2); order: 1; }
+  .hs__label b { order: 0; }
+  .hs h2 { color: #f6f9fb; font-size: var(--fs-h2); line-height: 0.98; letter-spacing: -0.03em; }
+  .hs h2 em { color: var(--ink-accent); }
+  .hs__text > p:not(.hs__label) { max-width: 36ch; font-size: var(--fs-lead); line-height: 1.55; color: var(--on-ink-2); }
+  /* the labels in words: shown on phones, where the picture's labels would be too small; for screen
+     readers everywhere (the picture's own labels are hidden from them) */
+  .hs__legend { display: grid; gap: 0.45rem; margin: 0.25rem 0 0; padding: 0; list-style: none; font-family: var(--font-mono); font-size: var(--fs-mono); color: var(--on-ink-2); }
+  .hs__legend li { display: flex; align-items: center; gap: 0.6rem; }
+  .hs__legend i { width: 8px; height: 8px; border-radius: 50%; background: var(--c); flex: none; }
+  .hs__legend b { color: #fff; font-weight: 600; }
+  @media (min-width: 600px) { .hs__legend { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } }
+
+  .hs__stage { display: none; }
+
+  /* ---------------------------------------------------------------- stills side by side (tablets, reduced motion) */
+  @media (min-width: 900px) {
+    .hs__grid { grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: clamp(1.5rem, 2.5vw, 3rem); }
+    .hs__title { grid-column: 1 / -1; }
+    /* the lead and the button sit right under the headline, beside the picture's top, never
+       centred on it (centred, they fell below the fold even at 1920 x 1080) */
+    .hs__intro { grid-column: 1 / 6; align-self: start; margin-top: clamp(1.5rem, 2.4vw, 2.5rem); }
+    .hs__panel--1 { grid-column: 6 / -1; margin-top: clamp(1.5rem, 2.4vw, 2.5rem); }
+    .hs__act { grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; }
+    .hs__act .hs__text { grid-column: 1 / 6; }
+    .hs__act .hs__panel { grid-column: 6 / -1; }
+  }
+
+  /* wide screens: the headline on two lines, sized by the screen's width AND its height, so the first
+     screen holds the headline, the lead, the button and most of the picture (the jury, 2026-12-03).
+     "It writes down what happened," is 9.65 em wide: a tenth of the line's width always fits it. */
+  @media (min-width: 1024px) {
+    .hs { padding-top: calc(var(--header-h) + clamp(0.75rem, 1.5vw, 1.5rem)); }
+    .hs__title { font-size: min(var(--fs-hero), calc((100vw - 2 * var(--gutter-wide)) / 10), calc(var(--container-wide) / 10), 15svh); }
+    .hs__title .ln:not(:last-child) { display: inline-block; }
+  }
+
+  /* ---------------------------------------------------------------- the film: one pinned picture beside the words */
+  @media (min-width: 1024px) and (min-height: 640px) {
+    /* The film plays only while the reader is inside the hero (.is-live, set by the script below):
+       the pinned stage shows and the stills step aside. Above the hero's film and after it, the
+       stills stand in and the stage is hidden: act 1's still is the stage's twin (same box, same
+       crop, same corners and camera line), so the swap at the pin point cannot be seen. This keeps
+       every act's picture in any full-page capture: the pinned stage's layers are only rastered
+       inside the viewport, the stills paint everywhere. */
+    :global(.motion-ok) .hs {
+      --hs-stage-h: min(calc(100svh - 62px - 3rem - 1.75rem), 880px);
+      /* the picture sits lower than the lead: its camera line stands 40 px above its frame */
+      --hs-gap1: clamp(2.5rem, 1.6rem + 2.4vw, 3.75rem); --hs-gap-text: clamp(1.5rem, 2.4vw, 2.5rem);
+    }
+    /* rows 2 and 3, so its stage-sized height doesn't stretch act 1's row (the intro sets that) */
+    :global(.motion-ok) .hs__panel--1 {
+      grid-column: 6 / -1; grid-row: 2 / 4; align-self: start; margin-top: var(--hs-gap1); position: relative; z-index: 0;
+      height: var(--hs-stage-h); container-type: size;
+    }
+    :global(.motion-ok) .hs__panel--1 :global(.sv) { height: 100%; }
+    :global(.motion-ok) .hs__grid .hs__panel--1 :global(.sv.sv--panel .sv__view) { width: min(100cqw, 150cqh); height: 100cqh; aspect-ratio: auto; margin-left: auto; }
+    :global(.motion-ok) .hs__grid .hs__panel--1 :global(.sv--s1 .sv__vf) { display: block; }
+    :global(.motion-ok) .hs__grid .hs__panel--1 :global(.sv--s1 .sv__hud) { display: flex; }
+    :global(.motion-ok) .hs.is-live .hs__panel { visibility: hidden; }
+    :global(.motion-ok) .hs:not(.is-live) .hs__stage { visibility: hidden; }
+    :global(.motion-ok) .hs__title { grid-row: 1; }
+    :global(.motion-ok) .hs__intro { grid-column: 1 / 6; grid-row: 2; align-self: start; min-height: min(40svh, 380px); margin-top: var(--hs-gap-text); }
+    :global(.motion-ok) .hs__act { grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; min-height: min(100svh, 1000px); margin-top: 0; }
+    :global(.motion-ok) .hs__act .hs__text { grid-column: 1 / 6; }
+    :global(.motion-ok) .hs__act .hs__panel { grid-column: 6 / -1; position: relative; z-index: 0; }
+    /* act 1's stage-sized still reaches into act 2's row: act 2's still sits at the row's foot so the
+       two never touch (only a capture shows the stills here; the film covers them in a browser) */
+    :global(.motion-ok) .hs__act--2 .hs__panel { align-self: end; }
+    /* act 2 is shorter than act 3: the darkening and the drawing need less scroll than the frame
+       folding into the receipt, and act 3 must stay tall enough to finish while the stage is pinned */
+    :global(.motion-ok) .hs__act--2 { grid-row: 3; min-height: min(80svh, 800px); }
+    :global(.motion-ok) .hs__act--3 { grid-row: 4; }
+    :global(.motion-ok) .hs__stage {
+      display: block; grid-column: 6 / -1; grid-row: 2 / 5; align-self: start; z-index: 2;
+      position: sticky; top: calc(62px + 3rem); height: var(--hs-stage-h);
+      margin-top: var(--hs-gap1); container-type: size;
+    }
+    :global(.motion-ok) .hs__stage :global(.sv) { height: 100%; }
+    :global(.motion-ok) .hs__stage :global(.sv__view) { width: min(100cqw, 150cqh); height: 100cqh; margin-left: auto; }
+    /* the film's last act already leaves the stage's lower half as air: no second gap after it */
+    :global(.motion-ok) .hs { padding-bottom: clamp(1.25rem, 2vw, 2rem); }
+  }
+
+  /* ---------------------------------------------------------------- arrival: lines rise one by one as the intro opens */
+  @media (prefers-reduced-motion: no-preference) {
+    .hs__title .ln { animation: hs-ln 700ms var(--ease-lock) both; animation-delay: calc(var(--pl-wait) + var(--ln, 0) * 60ms); }
+    .hs__title .ln:nth-child(2) { --ln: 1; }
+    .hs__title .ln:nth-child(3) { --ln: 2; }
+    .hs__intro > * { animation: hs-up 800ms var(--ease-lock) both; animation-delay: calc(var(--pl-wait) + 240ms + var(--n, 0) * 70ms); }
+    .hs__intro > :nth-child(2) { --n: 1; }
+  }
+  @keyframes hs-ln { from { opacity: 0; transform: translateY(0.42em); } 45% { opacity: 1; } to { opacity: 1; transform: none; } }
+  @keyframes hs-up { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+
+  @media (max-width: 599px) {
+    /* phones: the three lines still fit at about 16 vw, so the headline fills the first screen */
+    .hs__title { font-size: clamp(3.1rem, 16.2vw, 6rem); }
+    .hs__ctas { gap: 0.75rem 1.5rem; }
+    .hs__ctas .btn { flex: 1 1 100%; }
+  }
+</style>

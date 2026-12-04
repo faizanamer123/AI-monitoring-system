@@ -6,7 +6,7 @@
  * scored runs in meta/RESEARCH.md; nothing is tuned advice that was never measured,
  * except --every, which says so.
  */
-import { DOORS, ON_CALL, PHONE, SIT_STAND } from '../data/facts.ts';
+import { DOORS, MEVA_NOW, PHONE, SIT_STAND } from '../data/facts.ts';
 
 const f3 = (v: number) => v.toFixed(3);
 
@@ -104,7 +104,7 @@ export function recommend(a: Answers): Recommendation {
     caveats.push('The phone and call scores quoted here were measured with per-person crops (--objects person); the default whole-frame search was not scored for phones.');
   }
   if (a.goal === 'phones') {
-    caveats.push(`Calls are often missed: on MEVA the call rule found ${ON_CALL.after.found} of 40 calls, with ${ON_CALL.after.falseAlarms} false alarms.`);
+    caveats.push(`Calls are often missed: on MEVA the call rule found ${MEVA_NOW.calls.found} of ${MEVA_NOW.calls.labelled} calls, with ${MEVA_NOW.calls.falseAlarms} false alarms.`);
   }
 
   // 3. the trade-off

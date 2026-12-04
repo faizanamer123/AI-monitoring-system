@@ -2,15 +2,16 @@
 /**
  * The landing page: everything needed to understand the monitor on one page. Two other
  * pages exist because they do a job this one can't: /get-started/ (install + the setup
- * check) and /dashboard/ (read a log). Composition: meta/DESIGN.md.
+ * check) and /dashboard/ (read a log). The story moves between the camera world (ink) and
+ * the paper world (what is kept): web/meta/COMPETITION.md.
  */
 import Layout from '../layouts/Layout.astro';
 import Hero from '../components/Hero.astro';
 import DayTimeline from '../components/DayTimeline.astro';
 import CapabilitySelector from '../components/CapabilitySelector.astro';
 import HowItWorks from '../components/HowItWorks.astro';
-import Results from '../components/Results.astro';
 import DashboardTeaser from '../components/DashboardTeaser.astro';
+import Results from '../components/Results.astro';
 import Privacy from '../components/Privacy.astro';
 import CtaBand from '../components/CtaBand.astro';
 import Faq from '../components/Faq.astro';
@@ -29,17 +30,17 @@ import { url } from '../lib/url';
   <DayTimeline />
   <CapabilitySelector />
   <HowItWorks />
-  <Results />
   <DashboardTeaser />
+  <Results />
   <Privacy />
   <CtaBand
     tone="light"
     id="next-steps"
-    title="Two ways in"
-    lead="Run it on your own camera, or look at a log first. Both take a couple of minutes."
+    title="Three ways in"
     options={[
-      { icon: 'chart', title: 'Explore with sample data', text: 'See the dashboard on a made-up run. Nothing to install.', href: url('dashboard/?sample'), primary: true },
-      { icon: 'terminal', title: 'Get started', text: 'Install it and answer four questions. You get the exact command for your camera.', href: url('get-started/') },
+      { icon: 'sample', title: 'Explore with sample data', text: 'The dashboard on a made-up day. Nothing to install.', href: url('dashboard/?sample'), primary: true, visual: 'live' },
+      { icon: 'browser', title: 'Open your dashboard', text: 'For your own log, or a video you process there.', href: url('dashboard/'), visual: 'dashboard' },
+      { icon: 'terminal', title: 'Get started', text: 'Install it, answer four questions, get your command.', href: url('get-started/'), visual: 'terminal' },
     ]}
   />
   <Faq items={FAQS.home} />

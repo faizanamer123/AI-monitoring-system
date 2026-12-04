@@ -110,3 +110,260 @@ drawings in light sections (the user asked for them; now quieter).
 ## Not checked
 
 Safari and Firefox, screen-reader output, and a fresh score from the reviewers after these changes.
+
+## Round 3: the dashboard, live (2026-12-02)
+
+Asked by the user: "integrate all features which are working fully into the dashboard so it shows real
+time results; improve the design visuals of the dashboard; search how dashboards look; rich in design
+visuals, but clean, minimal and attractive for clients".
+
+A report-only research pass captured about 50 public pages and 60 vendor images. Products covered:
+- Workplace and occupancy: Density, Butlr, VergeSense, XY Sense, Envoy, Robin, Microsoft Places.
+- Camera and security platforms: Verkada, Rhombus, Spot AI, Coram, Avigilon, AltumView.
+- Analytics interfaces: Stripe, Vercel, Linear, Grafana and Apple's chart guidelines. Plausible and shadcn `dashboard-01` were measured; Tremor's source was read.
+
+The evidence is in the session scratchpad (`agents/dashdesign/`), not kept in the repository. What it found:
+- The first chart sat below the fold. The band was 809 px tall at 1440 px.
+- People in view was drawn six times.
+- Boxed highlight cards with icon tiles read as generated.
+- Live people should be stick figures on a drawn surface, the space-intelligence register, never boxes on footage, the surveillance register.
+- The activity colours fail on the ink. On the live stage, colour carries posture only.
+- The door check-in names people, so it is a separate privacy class and must say so.
+
+**New data on the page.** The monitor writes `live/<camera>.json` (`office/live.py`), served as `/api/live`. `checkin.py`'s log is served as `/api/checkins`.
+- **Right now:** stick figures from body points, live counts, and who is in view.
+- **Door check-in:** a ring for those still in out of those who checked in, initials, status in words ("Left about 12:40", because check-out is inferred), the day as a timeline, and a table twin.
+- **Conversations** appear in every view.
+
+**Visual changes, from the spec's ranked list:**
+- **Band:** the selects and one Open menu sit in the title row. The summary is at most 2 lines, the ribbon lanes are thinner, and the sample note is a chip. Amber now means moments only: the sample dot is a hollow accent ring and a quiet live run is muted.
+- **Sticky bar:** there is one. The site header slides away on the way down.
+- **Key figures:** each one opens its chart, and units are quieter than the numbers.
+- **Trend chart:**
+  - Value tabs show each metric's peak.
+  - Solid hairline grid and a 2 px line.
+  - A "now" mark while live.
+  - Entries and exits as slim columns labelled "in" and "out".
+- **Highlights and moments:** highlights are hairline rows with "Show →". The moments feed runs on a rail with mono times.
+- **Visits and cameras:**
+  - Visit lengths are a bar list, with still-in-view hatched.
+  - Cameras compared drops its duplicate sparkline column and rings the busiest cell.
+- **Page frame:** panels without shadows, a 1,280 px page, and the notes at the end as a disclosure.
+- **Stage:**
+  - A drawn perspective floor, with camera and count tags.
+  - Soft bodies under light bones.
+  - Boxes only on the person under the pointer, linked to the list.
+  - 12 px labels with time in posture.
+  - Conversation arcs, and an outline for groups.
+  - One amber ring per sit down or stand up.
+  - Fades as people arrive and leave, and "Catching up…" when an update is late.
+- **Landing page:** the dashboard screenshot was regenerated, and the phone version is the Right now card.
+
+**Measured (sample data):**
+
+| Width | Band height | Live stage starts at | Page height |
+|---|---|---|---|
+| 1440 px | 546 px (was 809) | y = 531 | 7,730 px with both new panels (8,155 px with them before this pass) |
+| 390 px | 817 px | y = 821 | — |
+
+- Axe: 0 violations on sample desktop, sample phone and live.
+- Tests: 139 Python, 28 unit and 36 end-to-end, all passing. Gate: PASS.
+
+**Not done, from the spec:**
+- A rolling "last 30 min" view on the trend chart.
+- Mini stages per camera; the cameras are tabs instead.
+- The ribbon as a time-window selector.
+- Merging moment glyphs that sit close together in the timelines.
+- An "enrolled" total for the door ring. It would need the server to read the face folder, which it does not do by design.
+
+## Round 4: the competition redesign (2026-12-02/03)
+
+Asked by the user: "we are taking part in a design competition that's happening at global level, right
+now they gave the design a 2/10, we need to make it 10/10 … improve the design of landing page and
+dashboard substantially", and: "don't use the skills because those skills can only get us to 3/10".
+The art direction is [COMPETITION.md](COMPETITION.md) ("Rows, not recordings"); the vendored design
+skills were not used.
+
+**Why it scored 2/10 (measured first).** 36 content blocks rested at `opacity: 0` until scrolled into
+view, so full-page captures and quick scrolls showed whole sections empty; the look was a SaaS template
+(card grids, small titles, icon tiles, a photo hero with a heading on it); 1,207 words on the landing.
+
+**Round 1 (four parallel agents, each owning its files):** the shell and a three-act scroll film for the
+hero ("the frame becomes a row", from the pose model's real output for the hero photo), the landing's
+story sections, its proof sections, and the dashboard. Content visible at rest everywhere.
+
+**Independent jury 2 (same rubric: design .4, usability .3, creativity .2, content .1; three jurors):**
+landing 4.8 → **6.4**, dashboard 5.5 → **6.3**, landing as captured 2.0 → **5.4**. Its ten weaknesses,
+and what round 2 did about each:
+
+| # | Weakness | Round 2 |
+|---|---|---|
+| 1 | Hero pictures vanish in full-page captures after a scroll | The pinned film plays only while the reader is inside the hero; above and after it the stills stand in. Act 1's still is the stage's twin (same box, crop, corners and camera line): the swap at the pin point differs in 0 of 1.53 M subpixels. The pinned stage's layers are only rastered inside the viewport, the stills paint everywhere. |
+| 2 | Logo and nav invisible on the first screen (~1.1:1) | The header read a `photo` surface as paper; it now judges a photo band by its classes. A nav test checks light-on-ink over the hero and ink-on-paper below. |
+| 3 | Act 3's receipt pushed half off-screen | The minifier dropped a later `translate: 0 0` override; the centring now lives only on the stage's receipt. Inside its frame at 320, 390, 768 and 1440 (built CSS checked). |
+| 4 | First screen not composed | Two-line headline sized by width and height (`min(11vw, (100vw − gutters)/10, 1440px/10, 15svh)`), lead and button under it. Button bottom 536 px at 1280×720 (was 770); 64–78 % of the photo in view at 1024–1920. |
+| 5 | White flash into the dashboard | Ink canvas (`html`), the old page holds while the new fades in: 0 bright frames on all 5 paths (was 7–10). The intro stays on every load (the owner's ask). |
+| 6 | The signature ends small | Act 3 ends on a full-width receipt typed at `--fs-h3`, rows typed across most of the act; one skeleton style (P3 no longer a thick neon outline). Hero 3,136 → 2,806 px. |
+| 7 | Generic generated imagery | Kept (the owner chose generated photos, each labelled), but one exposure-matched gradient-map grade, one 4:5 crop, one box and label style across the log and How-it-works photos. |
+| 8 | Dashboard below the band a grey-card board | The board is one printed log sheet (tractor holes, tear lines, the rows as the main column, charts as margin notes); the whole stage, feet included, fits the first screen at 1440×900 and 1280×720 (phone: stage at 286 px, was 659); the hovered person's card shows inside the stage; a short log explains itself. The ink-band ribbon was removed (the over-time chart and the camera strip show the same). |
+| 9 | Too many words and sizes | Visible words 1,013 → **685**; FAQ 8 → 5 (three moved to Get started); landing font sizes 24 → **10**, dashboard 16 → 9, all from the scale. |
+| 10 | Pacing | Room tour's end run of flat ink 264 → 41 px; one gap between paper sections (an adjacency rule never fired because Astro renders component scripts between sections); the landing stage changes every ~2.4 s on a 21 s loop (was 1 in 10 s); cursor brackets fade after 2.4 s still; on phones the tour is one swipe row (3,414 → 670 px). |
+
+**Measured on the integrated build:** landing 14,023 px at 1440 (was 14,771) and 11,898 px at 390 (was
+15,314); dashboard 7,252 px (was 8,538). Gate PASS; astro check 0 errors; 28 unit tests; **40/40**
+end-to-end (two new: the hero's capture behaviour and first screen, the header's tone); axe 0
+violations in 12 states; Python 133/133 for the monitor and server (the full suite: 574 passed, one
+pre-existing error in `tests/test_webcam_detect.py`, whose validation frames are not on this machine).
+
+**Independent jury 3 (same rubric, on the integrated build):** landing 6.4 → **7.1**, dashboard 6.3 →
+**7.1**, landing as captured 5.4 → **6.8**: every hero act keeps its picture in all nine capture modes; the
+button is in the first screen at all nine sizes (360×640 to 2560×1440), with and without motion and
+JavaScript; 0 bright frames between pages; 737 visible words; 10 font sizes; landing 710 KB, dashboard
+493 KB. Fixed straight after:
+
+- **A black blink into the dashboard** (4–6 flat ink frames before the page fade): the dashboard built its
+  whole board before its first frame, so the browser's paint holding ran out. It now paints its shell (the
+  ink band, under the intro) and builds one frame later: 0 flat and 0 bright frames on all 5 paths.
+- **Labels over other people:** live-stage labels now prefer spots clear of other people's bodies (the core
+  of each box), falling back to clear of labels and heads.
+- **Right now contradicted the run below it** (30:00 and "in view 38 min" beside a 15-minute run): the
+  simulated live view now sits ten minutes into the sample run and every time in view starts inside it;
+  the landing's no-JS frame was re-rendered.
+- **Taps on the landing stage did nothing:** a tap now keeps its figure lit (its tracker box, its row) until
+  the next tap; the mouse still lights on hover.
+- **No-JS phones:** the nav links wrapped over the headline; they are now one row that scrolls sideways on
+  the header's own ink, and the page moves down by that row. The dashboard's no-JS note flows as one
+  sentence.
+- **Act 3 in captures** prints its receipt about as large as the film's last frame.
+- **The room tour's stills** are hidden while the tour is on screen (the pinned room covers them) instead of
+  painted under it every frame; off screen they show, for captures.
+
+Jury 3's view of what separates 7 from 9–10 (not done; the first two need the owner's decision):
+- one bespoke visual world instead of generated office photos (the owner chose the photos and asked for
+  photos in How it works);
+- a signature nobody else has, for example the visitor's own movement turned into log rows in their own
+  browser (an opt-in camera demo; a privacy and licence decision);
+- the dashboard's lower half drawn as a designed object rather than a set of analytics charts;
+- smooth motion on mid-range hardware, and editing down to about 8–10 screens.
+
+## Round 5: round 3 of the competition work, and the owner's requests (2026-12-03)
+
+The three section owners again worked in parallel on their own files; the integrator took the
+hero, the shell and the server. Measured on the integrated build (port 8000):
+
+| | Before (jury 3) | After |
+|---|---|---|
+| Landing height at 1440 / 390 | 14,023 / 15,314 px | **10,525 / 11,572 px** |
+| Visible words on the landing | 737 | 713 (the new closing band adds 24) |
+| Dashboard below Right now: words / page height at 1440 | 958 / 7,158 px | **599 / 6,061 px** |
+| Layout shift on load (landing, desktop / phone) | 0.05 / 0.12 | **0 / 0** |
+| Page-to-page blank or bright frames | 0 (after round 2) | 0 |
+| Hero at 4× CPU: frame p95 / longest / long tasks | 49.6 / 150 / 157 ms | **17.3 / 43 / 0 ms** |
+| Room tour at 4× CPU | 41.5 / 133 / 505 ms | **25.4 / 41 / 0 ms** |
+| Live stage at 4× CPU | 42.4 / 83 / 0 ms | **34.1 / 42 / 0 ms** |
+
+- **Hero:** act 1's words and act 2 are shorter, act 3 keeps its full scroll; the figures now fly
+  into their rows above the paper (the strip used to hide them, so they seemed to fade), their
+  bones taking the person's colour on the white sheet; the scroll value is set on the stage only.
+- **Room tour:** each scene is a small pre-painted plate faded by opacity; the camera is a
+  translate on one layer; the scroll handler only reads scrollY. **Header:** no backdrop blur (a
+  nearly opaque bar). **Intro:** skipping it only works while it plays. **Live stage:** about 30
+  drawings a second. **Fonts:** the headline and body faces are preloaded.
+- **Owner's requests:** a compact footer; "Dashboard" in the header; "Three ways in"; the
+  Process-a-video options (features, check-in by name with at least 3 photos per person, only the
+  chosen models run; `office_monitor.py --features`, `/api/refs`); five "one office" photo prompts
+  with a reference image, rendered by the owner with their key.
+- Checks: gate PASS, astro check 0 errors, 28 unit tests, **40/40** end-to-end, axe 0 violations in
+  12 states, Python 145/145 (monitor and server).
+- **One office, placed (2026-12-03):** the owner rendered the five reference-image prompts; all
+  passed review and now fill the morning and How it works 01–04, shown as rendered so every
+  photo on the landing has the hero's room, light and people (jury 3's first weakness: "generic
+  photos in two treatments"). Boxes from yolo11n-pose / yolo11n on each picture.
+
+## Round 6: motion, "camera and paper" (2026-12-03)
+
+The owner was not satisfied with the landing's animations and page transitions. The concept: the
+site moves like the product works. A camera opens, focuses and closes; paper prints, feeds and
+tears. Measured first, in Chromium 147: a clip-path animation stood still for the full 500 ms of a
+busy main thread, while the same reveal as a transform kept 60 fps, on a plain element and on a
+view-transition layer alike. The load intro folded with clip-path, and the hero's first picture
+wiped in with clip-path, both in the second after load when the page's scripts start.
+
+- **Page to page: a camera shutter.** The new page's own load intro is the transition. One bright
+  line cuts across the old page; the ink opens out of it (the old page dims under it) while the R
+  draws and the corners lock onto the name; then the ink folds back into the line over the new
+  page. About 390 ms, the same at 4× CPU. The intro is a separate layer of the view transition
+  (`pl-shutter`) and the new page stays hidden until the ink covers the screen, so no frame shows
+  both pages or the bare canvas. Pages restored from the back/forward cache, where no intro plays,
+  get the plain fade. Reduced motion: no transition, no intro, as before.
+- **The intro, composited.** Its panel folds by `scaleY` and its two edges are bright lines that
+  ride the panel and meet on the row; the name slides in instead of a clip wipe. Only the logo's
+  pen stroke is still drawn by the main thread (an SVG stroke cannot be composited): at 4× CPU it
+  arrives a little late while everything around it keeps time.
+- **The hero focuses.** A defocused copy of the photo (made from it at build time, 1.8 KB inline,
+  no request) lies over the picture. On arrival it fades out: the room racks into focus with a 3 %
+  lens breathing, then the boxes lock on and the labels snap on. In act 2 it comes back as the
+  photo darkens, so the room goes soft and only the stick figures stay sharp, which is what the
+  act says. Only its opacity changes, on its own layer; the photo's layer no longer repaints while
+  the story scrolls (the boxes no longer fade on their own, the soft copy covers them).
+- **The proof sections arrive like instruments.** Each plays once, when 30 % of it is in view
+  (`proof/arrive.ts`), and rests complete without JS and under reduced motion.
+  - *Dashboard teaser*: the tracker corners close onto the frame as it enters, and the buttons
+    press in. The side panel now rewrites only the rows that changed; before, it rewrote every row
+    four times a second.
+  - *Results*: each figure rolls into place on odometer digits, the bars draw out (`scaleX`), and
+    the call squares and false-alarm crosses fill in one by one. The printed values are the
+    measured ones; only the roll passes through other digits.
+  - *Privacy*: each statement types itself on, and the big P3 is drawn by its pen
+    (`stroke-dashoffset`). The type-on is a clip-path, but it plays only once the section is
+    reached, never while the page starts.
+  - *Three ways in*: each picture plays once on arrival and again on hover. The sample dashboard
+    pushes in, the live dot pulses and the terminal types.
+  - *FAQ*: answers open by height (`grid-template-rows` 0fr → 1fr on `::details-content`)
+    instead of jumping.
+  - At 4× CPU over a 25 s scroll through these sections: p95 frame 25.1 ms, one long task of
+    50 ms.
+- **The morning plays.** "A whole morning, in eight lines" is now P3's morning as a time-lapse: seven
+  generated frames from one fixed camera, 08:58 to 10:13, then the empty room. On wide screens with
+  motion the frame and the receipt pin, and every 120 px of scroll prints one row:
+  - the frame crossfades (opacity) once the next picture has decoded;
+  - the tracker glides (transforms) to P3's box in that frame. The boxes are the pose model's own,
+    run on each shipped frame;
+  - the label switches in the monitor's words, and the clock in the corner ticks to the row's time;
+  - the row types on under the log's bracket cursor.
+
+  At the end the room dims: "The picture is gone. The rows stay."
+  - *Room to scroll:* the 564 px it needs exist only while a person scrolls, and are added or
+    removed only while they lie wholly below the screen. Full-page captures and scripted scrolls
+    show the short section.
+  - *At rest* (phones, reduced motion, no JS): P3 at work and the full receipt.
+  - *Frames:* 960 px WebP, about 27 kB each. The first and last load at once, the rest when the
+    section is near.
+  - *Frame review:* all seven line up to the pixel, and two carry a continuity retouch (ASSETS.md).
+    `day-arrive` reads as leaving and is queued for a re-render.
+  - *The picture stays whole:* the receipt lay over the frame's right edge, 64 px at 1280 and 12 px
+    at 1440, which is where P3 walks in and out. In the time-lapse the frame now ends one gap before
+    the receipt, and a box at the right of the picture hangs its label from its top-right corner.
+    Measured from 1100 to 1920: 0 px covered, labels 7–10 px inside the frame.
+  - *Speed:* the receipt's print animated `color` on the main thread, a 51–52 ms long task in 3 of
+    6 runs at 4× CPU. It is now opacity and translate, with 0 long tasks in 6 runs. #log p95 is
+    24.5–26.0 ms shipped and 25.4–26.7 ms while the time-lapse plays.
+- **How it works locks on.** As each frame arrives:
+  - the photo settles from scale 1.04 to 1 (700 ms);
+  - its brackets close in and its labels snap on, left to right along the row;
+  - the line draws once through the dots at one speed, and each dot pings as the ink reaches it;
+  - at the last dot, "08:59:01 P3 sat down" prints. On phones each step draws its own segment.
+
+  It replaces the scroll-linked line. #how at 4× CPU: p95 went from 49–50 ms to 40–43 ms, and long
+  tasks from one of 52–55 ms (2 of 3 runs) to none.
+- **Integration fixes (measured on the build).**
+  - *The first wheel:* the time-lapse added its scroll room inside the first wheel's task (61–78 ms
+    at 4× CPU). It now does so in an idle task of its own, still only while the room is wholly
+    below the screen; keys and pointers still add it at once, so a link's jump lands. The first
+    wheel's longest task is now 47.9 ms.
+  - *How it works:* its last row waited at half opacity, 2.4:1 for the grey time (axe, landing at
+    1440 with motion). It now waits at 0.82, which is 4.9:1. axe: 0 violations on all three pages,
+    at 1440 and 390, with motion and with reduced motion.
+  - *Whole landing at 4× CPU*, the jury's scroll (100 px every 50 ms, 1440×900), two runs:
+    p95 33.4–33.8 ms, p99 42 ms, at most 2 frames over 50 ms, no long tasks, layout shift 0. Load
+    CLS is 0 on the landing (1440 and 390) and on Get started, and 0.0058 on the dashboard sample.

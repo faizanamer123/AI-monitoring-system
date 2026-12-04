@@ -992,3 +992,162 @@ def test_a_person_of_unknown_posture_counts_as_seated_only_with_their_head_lower
         assert not tracker.talking
     finally:
         talking.VISIT_BELOW = old
+
+
+# --- live view ---------------------------------------------------------------------------
+
+class Clock:
+    def __init__(self):
+        self.now = 1000.0
+
+    def __call__(self):
+        return self.now
+
+
+def test_the_live_view_lists_who_is_in_view_and_says_stopped_at_the_end(tmp_path):
+    import json
+
+    from office.live import LiveState
+
+    rules, clock = Rules("cam", NoStore(), confirm_s=1.0), Clock()
+    view = LiveState(tmp_path, "cam 1", "20261202-090000", camera=True, clock=clock)
+    for i in range(60):
+        t = i * 0.1
+        people, _, _ = rules.step(t, [skeleton(knee_drop=0.1)])
+        clock.now += 0.1
+        if view.tick():
+            view.write(t, rules.now(t, people), (400, 300))
+    data = json.loads((tmp_path / "live" / "cam_1.json").read_text())
+    assert data["state"] == "running" and data["source"] == "cam 1" and data["camera"] is True
+    assert data["size"] == [400, 300] and data["fps"] == pytest.approx(10.0, abs=0.5)
+    (person,) = data["people"]
+    assert person["id"] == 1 and person["confirmed"] is True and person["posture"] == SITTING
+    assert person["activity"] is None and person["with"] == []
+    assert all(0 <= v <= 1 for v in person["box"]) and len(person["points"]) == 17
+    view.stop(t)
+    data = json.loads((tmp_path / "live" / "cam_1.json").read_text())
+    assert data["state"] == "stopped" and data["people"] == []
+    assert not list((tmp_path / "live").glob("*.tmp"))
+
+
+def test_the_live_view_writes_at_most_four_times_a_second(tmp_path):
+    from office.live import LiveState
+
+    clock = Clock()
+    view = LiveState(tmp_path, "cam", "s", camera=False, clock=clock)
+    assert view.tick()
+    view.write(0.0, [], (10, 10))
+    clock.now += 0.1
+    assert not view.tick()
+    clock.now += 0.2
+    assert view.tick()
+
+
+def test_the_live_view_shows_an_activity_only_once_it_would_be_logged():
+    rules = Rules("cam", NoStore())
+    laptop = Thing("laptop", (90, 150, 150, 190), 0.9)
+    # hands at the laptop: working needs a computer at a visible wrist (993b014)
+    person = with_head_and_wrists(skeleton(knee_drop=0.1), wrists=[(110, 160)])
+    seen = []
+    for i in range(50):
+        t = i * 0.1
+        people, _, _ = rules.step(t, [person], [laptop])
+        seen.append((t, rules.now(t, people)[0]["activity"]))
+    started = min(t for t, activity in seen if activity == WORKING)
+    assert all(activity is None for t, activity in seen if t < started)
+    assert started >= 2.0
+
+
+def test_the_live_view_names_conversation_partners():
+    rules = Rules("cam", NoStore())
+    for i in range(60):
+        t = i * 0.1
+        people, _, _ = rules.step(t, [talker(1, 100, look=1), talker(2, 180, look=-1)])
+    rows = {r["id"]: r["with"] for r in rules.now(t, people)}
+    assert rows == {1: [2], 2: [1]}
+
+
+# --- nothing leaves the machine ------------------------------------------------------------
+
+def test_the_model_library_never_reports_usage():
+    from office.offline import no_usage_events
+    no_usage_events()
+    from ultralytics.utils.events import events
+    assert events.enabled is False
+
+
+def test_every_file_that_loads_a_yolo_model_switches_usage_reports_off():
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1]
+    skip = {".venv", "node_modules", "web", "env", ".git"}
+    loaders = [p for p in root.rglob("*.py") if not skip & set(p.relative_to(root).parts)
+               and "from ultralytics import" in p.read_text(errors="ignore")]
+    assert loaders, "expected the YOLO loaders to be found"
+    missing = [str(p.relative_to(root)) for p in loaders if "no_usage_events()" not in p.read_text()]
+    assert missing == [], f"these load YOLO without no_usage_events(): {missing}"
+
+
+# --- --features: a run looks only for what was chosen (2026-12-03) ---------------------------
+
+def test_features_are_read_from_a_comma_list_and_posture_is_always_on():
+    import argparse
+    from office_monitor import FEATURES, features_arg
+    assert features_arg("posture, moments,calls") == {"moments", "calls"}
+    assert features_arg("posture") == frozenset()
+    assert set(FEATURES) == {"moments", "enter_exit", "computer", "phone", "calls", "conversations"}
+    with pytest.raises(argparse.ArgumentTypeError):
+        features_arg("moments,teleport")
+
+
+def test_only_the_chosen_features_are_written():
+    from office.events import Event
+    from office_monitor import FeatureFilter, keep_event
+    rows = [Event("cam", 1, "appeared", "edge", 0, 0), Event("cam", 1, "posture", "sitting", 0, 9),
+            Event("cam", 1, "change", "sit down", 3, 3), Event("cam", 1, "change", "enter", 0, 0),
+            Event("cam", 1, "activity", "working", 2, 9), Event("cam", 1, "activity", "using_phone", 4, 6),
+            Event("cam", 1, "activity", "on_call", 6, 8), Event("cam", 1, "conversation", "with P2", 1, 5)]
+    assert all(keep_event(e, None) for e in rows), "no --features: everything, as before"
+    kept = [(e.kind, e.label) for e in rows if keep_event(e, frozenset({"computer", "conversations"}))]
+    assert kept == [("appeared", "edge"), ("posture", "sitting"), ("activity", "working"),
+                    ("conversation", "with P2")]
+
+    class Store:
+        written = []
+        session = "s1"
+        def write(self, events):
+            self.written += events
+    store = FeatureFilter(Store(), frozenset({"moments"}))
+    store.write(rows)
+    assert [(e.kind, e.label) for e in store.store.written] == [
+        ("appeared", "edge"), ("posture", "sitting"), ("change", "sit down")]
+    assert store.session == "s1"
+
+
+def test_a_model_nothing_chosen_needs_is_not_run(monkeypatch):
+    import sys
+    import office_monitor
+    def args(*argv):
+        monkeypatch.setattr(sys, "argv", ["office_monitor.py", "--video", "x.mp4", *argv])
+        return office_monitor.parse_args()
+    a = args("--features", "moments,conversations", "--hands")
+    assert (a.objects, a.hands, a.enter_exit) == ("off", False, "off")
+    a = args("--features", "computer")
+    assert (a.objects, a.hands) == ("frame", False)
+    a = args("--features", "phone,enter_exit", "--hands")
+    assert (a.objects, a.hands, a.enter_exit) == ("frame", True, "auto")
+    a = args()
+    assert a.features is None and a.objects == "frame" and a.enter_exit == "auto"
+
+
+def test_without_moments_or_conversations_the_live_view_shows_neither():
+    def run(features):
+        rules = Rules("cam", NoStore(), features=features)
+        for i in range(80):         # the sit down at 5 s is confirmed a second later
+            t = i * 0.1
+            people, _, _ = rules.step(t, [skeleton(knee_drop=0.9 if t < 5 else 0.1)])
+        return rules, rules.now(t, people)
+    rules, rows = run(None)
+    assert rows and rows[0]["moment"] == "sit down", "with everything on, the sit down shows"
+    rules, rows = run(frozenset())
+    assert rows and rows[0]["moment"] is None and rows[0]["with"] == []
+    assert rules.talking == {}

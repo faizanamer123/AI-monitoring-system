@@ -41,6 +41,14 @@ copied from alpha.web unchanged; do not patch them, put rules here instead.
 
 ## 3. House visual system (baseline, details in `section-catalog`)
 
+> **Superseded for the landing page and the dashboard (user, 2026-12-02).** A competition jury
+> scored the site 2/10; the redesign follows **`meta/COMPETITION.md`** ("Rows, not recordings").
+> Where it differs from the bullets below, it wins: display type in Fraunces (weight 300, opsz
+> 144), an ink camera world and a paper log world, a white pill on ink and an ink pill on paper
+> instead of a green CTA, and **content always visible at rest** (motion may move or reveal a
+> block, never hide it). The user ruled the design skills in §2 out for this work ("those skills
+> can only get us to 3/10"); do not load them for design changes to these pages. §1 still holds.
+
 - **One theme, no light/dark switch.** Off-white canvas (`--bg #F5F8FB`, never `#FFFFFF`;
   white on cards and the one white section), deep ink bands (`--ink`) for contrast, one
   deep trust colour (`--primary`), ONE warm accent (`--accent`, moments only), green CTA.

@@ -8,6 +8,10 @@ env file (env/.env or .env at the repository root). It stays inside this process
 never printed, logged, written to the metadata or passed on a command line, and any key
 fragment in an API error message is redacted before printing.
 
+A section may name a **Reference:** image (a PNG under web/): it is sent with the prompt to the
+edits endpoint, so the new picture is drawn from the same room, light and people (the "one
+office" set uses the hero's office this way).
+
 Each image is saved as <slug>.png with <slug>.json beside it (prompt, model, size, time):
 gpt-image-1 has no seeds, so the metadata is the record of how an image was made. Review
 every image (hands, text, faces) before copying it to web/src/assets/photos/.
@@ -18,8 +22,10 @@ from __future__ import annotations
 import argparse
 import base64
 import json
+import mimetypes
 import os
 import re
+import secrets
 import sys
 import time
 import urllib.error
@@ -31,6 +37,7 @@ WEB = Path(__file__).resolve().parents[1]
 ROOT = WEB.parent
 ASSETS = WEB / "meta" / "ASSETS.md"
 API = "https://api.openai.com/v1/images/generations"
+EDITS_API = "https://api.openai.com/v1/images/edits"
 MODELS_API = "https://api.openai.com/v1/models"
 SIZES = {"1536×1024": "1536x1024", "1024×1536": "1024x1536", "1024×1024": "1024x1024"}
 
@@ -92,16 +99,41 @@ def slots() -> list[dict]:
         file = re.search(r"\*\*File:\*\*\s*`src/assets/photos/([a-z0-9-]+)\.png`", section)
         size = re.search(r"\*\*Render:\*\*\s*(\d+×\d+)", section)
         prompt = re.search(r"\*\*Prompt:\*\*\s*\n\s*```\n(.*?)\n\s*```", section, re.S)
+        reference = re.search(r"\*\*Reference:\*\*\s*`([^`]+\.png)`", section)
         if file and size and prompt:
             text = " ".join(line.strip() for line in prompt.group(1).splitlines() if line.strip())
-            out.append({"slug": file.group(1), "size": SIZES[size.group(1)], "prompt": text})
+            out.append({"slug": file.group(1), "size": SIZES[size.group(1)], "prompt": text,
+                        "reference": WEB / reference.group(1) if reference else None})
     return out
 
 
+def multipart(fields: dict, files: list[tuple[str, Path]]) -> tuple[bytes, str]:
+    """A multipart/form-data body (standard library only)."""
+    boundary = "roomlog-" + secrets.token_hex(12)
+    out = bytearray()
+    for name, value in fields.items():
+        out += f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n'.encode()
+    for name, path in files:
+        mime = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+        out += (f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"; filename="{path.name}"\r\n'
+                f"Content-Type: {mime}\r\n\r\n").encode() + path.read_bytes() + b"\r\n"
+    out += f"--{boundary}--\r\n".encode()
+    return bytes(out), f"multipart/form-data; boundary={boundary}"
+
+
 def render(slot: dict, key: str, out: Path, model: str, quality: str) -> str:
-    body = json.dumps(request_body(model, slot, quality)).encode()
-    req = urllib.request.Request(API, data=body, method="POST", headers={
-        "Authorization": f"Bearer {key}", "Content-Type": "application/json"})
+    reference = slot.get("reference")
+    if reference is not None and not model.startswith("dall-e"):
+        if not reference.is_file():
+            return f"FAIL {slot['slug']}: the reference image {reference} is missing"
+        fields = {k: v for k, v in request_body(model, slot, quality).items()}
+        body, kind = multipart(fields, [("image", reference)])
+        req = urllib.request.Request(EDITS_API, data=body, method="POST", headers={
+            "Authorization": f"Bearer {key}", "Content-Type": kind})
+    else:
+        body = json.dumps(request_body(model, slot, quality)).encode()
+        req = urllib.request.Request(API, data=body, method="POST", headers={
+            "Authorization": f"Bearer {key}", "Content-Type": "application/json"})
     started = time.time()
     try:
         with urllib.request.urlopen(req, timeout=600) as res:
@@ -121,6 +153,7 @@ def render(slot: dict, key: str, out: Path, model: str, quality: str) -> str:
     png.write_bytes(base64.b64decode(item["b64_json"]))
     meta = {"slug": slot["slug"], "model": model, "size": request_body(model, slot, quality)["size"], "quality": quality,
             "prompt": slot["prompt"], "revised_prompt": item.get("revised_prompt"),
+            "reference": str(slot["reference"].relative_to(WEB)) if slot.get("reference") else None,
             "created": time.strftime("%Y-%m-%dT%H:%M:%S"), "seconds": round(time.time() - started, 1)}
     (out / f"{slot['slug']}.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
     return f"ok   {slot['slug']}: {png} ({png.stat().st_size // 1024} KB, {meta['seconds']} s)"

@@ -40,13 +40,34 @@ npm run gate       # quality gate on dist/: exit 1 = a blocker failed
 
 | Way | How | Where the data goes |
 | --- | --- | --- |
-| **Live** | `python serve_dashboard.py` from the repository root (after `npm run build`), then open http://127.0.0.1:8000/dashboard/ | The page polls `/api/events?after=<rowid>` every 3 s; the server opens `events.db` read-only |
-| **A finished run** | Open or drop `events.csv` from `../results/runs/` | Parsed in the browser tab; nothing is uploaded |
-| **Sample data** | The "Sample data" button, or `/dashboard/?sample` | Simulated in the tab by `src/lib/sample.ts`, labelled as sample data wherever it shows |
+| **Live** | `python serve_dashboard.py` from the repository root (after `npm run build`), then open http://127.0.0.1:8000/dashboard/ | The page polls `/api/events?after=<rowid>` every 3 s (the server opens `events.db` read-only), `/api/live` twice a second for **Right now**, and `/api/checkins` with the events |
+| **A finished run** | Open or drop `events.csv` from `../results/runs/`, and the door's `checkins.csv` too if you use `checkin.py` (one or both; they are told apart by their header) | Parsed in the browser tab; nothing is uploaded |
+| **Process a video** | Open → Process a video (or drop a video on the page) while `serve_dashboard.py` runs with the monitor's Python (`.venv/bin/python serve_dashboard.py`) | The file is sent to the server on this computer (`POST /api/videos`), saved under `../results/uploads/`, processed by `office_monitor.py --video` (with `--pace`: at the video's own speed, so Right now follows it like a live camera) into the same log, and deleted once processed. One video at a time; the page shows upload and processing progress and can cancel |
+| **Sample data** | The "Sample data" button, or `/dashboard/?sample` | Simulated in the tab by `src/lib/sample.ts` (the log, with conversations), `src/lib/live.ts` (the moving Right now view) and `src/lib/checkins.ts` (a door day with placeholder names), labelled as simulated wherever it shows |
 
-`serve_dashboard.py` uses only the Python standard library, so it runs without the
-model's environment. It binds to `127.0.0.1` unless you pass `--host`. Use `--runs` if the
-monitor wrote somewhere other than `../results/runs`, and `--port` to change the port.
+**Right now.** The event log only gains a row when a stretch ends ("sat from 09:02 to 09:40"),
+so while it runs `office_monitor.py` also rewrites `<out>/live/<camera>.json` up to four times a second:
+who is in view, their posture and activity and for how long, who is in conversation with whom,
+the objects the activity rules use, and the 17 body points per person, as fractions of the
+frame (`office/live.py`; `--no-live` turns it off). The dashboard draws these as stick figures;
+no image is written or sent. A file that stops updating shows as stale after 5 s and is dropped
+after 5 minutes.
+
+**Door check-in.** `checkin.py run` appends to `../results/checkins/checkins.csv`; the dashboard
+shows each person's visits over the day, who is still in, and how many unknown visitors were
+seen. The snapshots of unknown visitors are counted, never served. This is the one part of the
+system that names people, so the band's privacy line says so whenever check-ins are shown.
+
+**Processing a video** is the one thing the server writes: the uploaded copy, deleted once the
+monitor is done. It takes uploads only from the dashboard's own page (the request must carry an
+`X-Roomlog` header, which another site cannot send without asking first, and the browser's
+origin must be this server's), only while it listens on this computer unless `--allow-uploads`,
+and up to `--max-upload-mb` (4096). `--keep-uploads` keeps the copy.
+
+`serve_dashboard.py` uses only the Python standard library, so it serves the log without the
+model's environment; processing a video runs `office_monitor.py` with the same Python. It binds to `127.0.0.1` unless you pass `--host`. Use `--runs` if the
+monitor wrote somewhere other than `../results/runs`, `--checkins` if `checkin.py` wrote
+somewhere other than `../results/checkins`, and `--port` to change the port.
 
 ## Deploying the static site
 
@@ -78,10 +99,13 @@ src/
   scripts/dashboard.ts    dashboard logic: data in, filters, charts, tables, live polling
   lib/events.ts           the event log as the dashboard reads it (mirrors office/events.py)
   lib/sample.ts           simulated sample log (follows the monitor's rules)
+  lib/live.ts             /api/live parsed and counted; the simulated Right now view
+  lib/checkins.ts         checkins.csv parsed; visits per person per day; a simulated door day
+  scripts/liveStage.ts    the Right now canvas: stick figures, boxes, labels, conversations
   lib/setupCheck.ts       the setup check: answers -> command, reasons, caveats
   lib/poses.ts            COCO-17 stick figures for every illustration
 scripts/gate.mjs          quality gate      scripts/contrast.mjs   WCAG contrast
-tests/                    events, sample invariants, setup check vs office_monitor.py flags
+tests/                    events, sample invariants, live view, check-ins, setup check vs office_monitor.py flags
 ```
 
 The server's tests are in `../tests/test_serve_dashboard.py`; they write `events.db`

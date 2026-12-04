@@ -77,6 +77,8 @@ def load(weights, device):
             "Train some first:  python export_yolo.py && python train_yolo.py"
         )
     from ultralytics import YOLO
+    from office.offline import no_usage_events
+    no_usage_events()     # Ultralytics reports usage to Google unless told not to
 
     model = YOLO(weights)
     model.to(device)

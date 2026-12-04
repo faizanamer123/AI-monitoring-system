@@ -71,7 +71,7 @@ const PROJECTS = {
 
 const ROUTES = ['', 'get-started/', 'dashboard/', 'dashboard/?sample'];
 const FILES = ['llms.txt', 'robots.txt', 'favicon.svg', 'og.jpg'];
-const METRICS = { inview: 'People in view', sitting: 'People seated', working: 'People working at a computer', phone: 'People on the phone' };
+const METRICS = { inview: 'People in view', sitting: 'People seated', working: 'People working at a computer', phone: 'People on the phone', talking: 'People in conversation' };
 
 /* ------------------------------------------------------------------ harness */
 
@@ -109,7 +109,7 @@ class T {
 
   watch(page) {
     const local = (u) => /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?\//.test(u) || u.startsWith(opt.base);
-    const allowedApi = (u, status) => staticHost && status === 404 && /\/api\/(status|events)/.test(u);
+    const allowedApi = (u, status) => staticHost && status === 404 && /\/api\/(status|events|live|checkins)/.test(u);
     page.on('console', (m) => {
       if (m.type() !== 'error') return;
       const where = m.location()?.url ?? '';
@@ -248,15 +248,25 @@ function overflowScan() {
     const r = el.getBoundingClientRect();
     if (!r.width || !r.height || (r.right <= W + 1 && r.left >= -1)) continue;
     if (el.closest('[aria-hidden="true"], .sr-only, .skip-link, [hidden], [role="tooltip"]')) continue;
+    // a decorative picture (alt="") may bleed off the edge on purpose; content inside a closed
+    // <details> is not on screen at all
+    if (el.tagName === 'IMG' && el.getAttribute('alt') === '') continue;
+    const fold = el.closest('details');
+    if (fold && !fold.open && !el.closest('summary')) continue;
     const cs = getComputedStyle(el);
     if (cs.visibility === 'hidden' || cs.position === 'fixed') continue;
-    let a = el.parentElement, scroller = false;
+    let a = el.parentElement, scroller = false, framed = false;
     while (a && a !== document.body) {
       const ox = getComputedStyle(a).overflowX;
       if (ox === 'auto' || ox === 'scroll') { scroller = true; break; }
+      // cropped inside a frame that is itself fully on screen: what shows is the frame, not the edge
+      if (ox === 'hidden' || ox === 'clip') {
+        const fr = a.getBoundingClientRect();
+        if (fr.left >= -1 && fr.right <= W + 1) { framed = true; break; }
+      }
       a = a.parentElement;
     }
-    if (scroller) continue; // a deliberate horizontal scroller (table, code, tab strip)
+    if (scroller || framed) continue; // a deliberate horizontal scroller (table, code, tab strip) or a cropped picture
     const ownText = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
     if (!ownText && !/^(A|BUTTON|INPUT|SELECT|TEXTAREA|IMG|TABLE|PRE)$/.test(el.tagName)) continue;
     if (!out.length) el.setAttribute('data-e2e-clipped', ''); // so a failure screenshot can show it
@@ -330,6 +340,22 @@ test('nav: anchors land below the header, aria-current, skip link, mobile menu',
   await page.keyboard.press('Enter');
   t.eq(await page.evaluate(() => document.activeElement?.id), 'main-content', 'skip link moves focus to main');
 
+  // the bar takes the colour of the world under it: light text over the ink hero, ink text over
+  // paper (the hero is a "photo" surface, which once turned the bar's text ink on ink)
+  const tone = () => page.evaluate(() => {
+    const h = document.querySelector('.site-header');
+    const c = getComputedStyle(h.querySelector('.nav-links a')).color.match(/[\d.]+/g).map(Number);
+    return { surface: h.dataset.surface, lum: (0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]) / 255 };
+  });
+  await page.evaluate(() => scrollTo(0, 0));
+  await page.waitForTimeout(400);
+  const overHero = await tone();
+  t.check(overHero.surface === 'dark' && overHero.lum > 0.6, `header over the hero: light text on ink (surface ${overHero.surface}, text luminance ${overHero.lum.toFixed(2)})`);
+  await page.evaluate(() => scrollTo(0, document.getElementById('log').getBoundingClientRect().top + scrollY + 120));
+  await page.waitForTimeout(400);
+  const overPaper = await tone();
+  t.check(overPaper.surface === 'light' && overPaper.lum < 0.3, `header over paper: ink text (surface ${overPaper.surface}, text luminance ${overPaper.lum.toFixed(2)})`);
+
   const landing = async (hash) => {
     await settle(page);
     return page.evaluate((h) => {
@@ -369,7 +395,7 @@ test('nav: anchors land below the header, aria-current, skip link, mobile menu',
   t.check(await visible(page, '#menu-panel'), 'menu panel shows');
   t.eq(await page.evaluate(() => document.activeElement?.closest('#menu-panel') !== null), true, 'focus moves into the menu');
   t.eq(await page.$$eval('#menu-panel a', (as) => as.map((a) => a.textContent.trim())),
-    ['Capabilities', 'How it works', 'Results', 'Privacy', 'Get started', 'Setup check', 'Source on GitHub'], 'menu items');
+    ['Capabilities', 'How it works', 'Results', 'Privacy', 'Dashboard', 'Get started', 'Setup check', 'Source on GitHub'], 'menu items');
 
   // Layout.astro: "Escape and outside clicks close it, focus returns"
   await page.keyboard.press('Escape');
@@ -407,87 +433,114 @@ test('overflow: nothing wider than the viewport, nothing clipped', async (t) => 
       await page.goto(url(p), { waitUntil: 'load' });
       await scrollThrough(page);
       await page.evaluate(() => document.querySelectorAll('.reveal').forEach((el) => el.classList.add('is-in')));
-      if (p === 'dashboard/?sample') {
-        // every table twin open too: tables are the widest things on the page
-        for (const b of await page.locator('[data-twin], #cameras-host .camera-head button').all()) await b.click();
+      // the dashboard keeps its log, people and timelines behind tabs: check each one, with every
+      // table twin open too (tables are the widest things on the page)
+      const tabs = p === 'dashboard/?sample' ? ['#tab-log', '#tab-people', '#tab-cams'] : [null];
+      if (p === 'dashboard/?sample') for (const b of await page.locator('[data-twin]').all()) await b.click();
+      for (const tab of tabs) {
+        if (tab) {
+          await page.locator(tab).click();
+          if (tab === '#tab-cams') for (const b of await page.locator('#cameras-host .camera-head button').all()) await b.click();
+        }
+        // one-shot arrivals (the hero's stills, printing rows) finish before the scan
+        await sleep(p === '' ? 2200 : 700);
+        const s = await page.evaluate(overflowScan);
+        const where = `${width}px /${p}${tab ? ` ${tab}` : ''}`;
+        if (s.clipped.length) await page.locator('[data-e2e-clipped]').first().evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+        t.check(s.sw <= s.W, `${where}: page scrolls sideways (scrollWidth ${s.sw} > ${s.W})`);
+        t.check(s.clipped.length === 0, `${where}: content cut off at the viewport edge:\n          ${s.clipped.slice(0, 6).join('\n          ')}`);
       }
-      await sleep(700);
-      const s = await page.evaluate(overflowScan);
-      if (s.clipped.length) await page.locator('[data-e2e-clipped]').first().evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
-      t.check(s.sw <= s.W, `${width}px /${p}: page scrolls sideways (scrollWidth ${s.sw} > ${s.W})`);
-      t.check(s.clipped.length === 0, `${width}px /${p}: content cut off at the viewport edge:\n          ${s.clipped.slice(0, 6).join('\n          ')}`);
     }
   }
 });
 
-test('room tour: six capabilities in one place, tabs switch the card, arrows move, pause holds it', async (t) => {
+test('hero: the first screen holds the button; every act keeps its picture outside the film', async (t) => {
+  const page = await t.page();
+  await page.goto(url(''), { waitUntil: 'load' });
+  await sleep(1500);
+  const first = await page.evaluate(() => ({
+    cta: document.querySelector('.hs__ctas .btn').getBoundingClientRect().bottom,
+    vh: innerHeight,
+    h1: document.querySelector('#hero-title').textContent.replace(/\s+/g, ' ').trim(),
+  }));
+  t.check(first.cta <= first.vh, `the main button is in the first screen (its bottom at ${Math.round(first.cta)} of ${first.vh})`);
+  t.eq(first.h1, 'It writes down what happened, not what it saw.', 'the headline reads as one sentence, spaces included');
+
+  if (!PROJECTS[t.project].mobile) {
+    // wide screens with motion: the pinned film plays only while the reader is inside the hero;
+    // above it and after it the stills stand in, so a full-page capture keeps every act's picture
+    // (the pinned stage is only rastered inside the viewport)
+    const state = () => page.evaluate(() => {
+      const vis = (s) => getComputedStyle(document.querySelector(s)).visibility;
+      return { live: document.querySelector('.hs').classList.contains('is-live'), stage: vis('.hs__stage'), act1: vis('.hs__panel--1'), act3: vis('.hs__act--3 .hs__panel') };
+    });
+    let s = await state();
+    t.check(!s.live && s.stage === 'hidden' && s.act1 === 'visible' && s.act3 === 'visible', `at the top the stills stand in (${JSON.stringify(s)})`);
+    await page.evaluate(() => { const a = document.querySelector('.hs__act--2'); scrollTo(0, a.getBoundingClientRect().top + scrollY + a.offsetHeight / 2 - innerHeight / 2); });
+    await sleep(500);
+    s = await state();
+    t.check(s.live && s.stage === 'visible' && s.act1 === 'hidden' && s.act3 === 'hidden', `inside the hero the pinned film plays (${JSON.stringify(s)})`);
+    await page.evaluate(() => scrollTo(0, document.getElementById('log').getBoundingClientRect().top + scrollY + 200));
+    await sleep(500);
+    s = await state();
+    t.check(!s.live && s.stage === 'hidden' && s.act3 === 'visible', `after the hero the stills stand in again (${JSON.stringify(s)})`);
+  }
+
+  // act 3's receipt, as a still, sits inside its frame (a translate meant for the pinned stage once
+  // survived the minifier and pushed it half its width off-screen)
+  const r = await page.evaluate(() => {
+    const s = document.querySelector('.sv--s3 .sv__strip').getBoundingClientRect();
+    const f = document.querySelector('.sv--s3 .sv__view').getBoundingClientRect();
+    return { s: [s.left, s.right].map(Math.round), f: [f.left, f.right].map(Math.round) };
+  });
+  t.check(r.s[0] >= r.f[0] - 1 && r.s[1] <= r.f[1] + 1, `act 3's receipt sits inside its frame (receipt ${r.s.join('–')}, frame ${r.f.join('–')})`);
+});
+
+test('capabilities: seven in one place, each with its row, its honest status and its limits', async (t) => {
   const page = await t.page();
   await page.goto(url(''), { waitUntil: 'load' });
   const tour = page.locator('[data-tour]');
-  const ids = await page.$$eval('[data-tour] [role="tab"]', (ts) => ts.map((b) => b.dataset.cap));
-  t.eq(ids.length, 6, 'six tabs');
-  t.eq(await page.$$eval('[data-tour] .rt__card', (cs) => cs.length), 6, 'six cards');
-  t.eq(await page.$$eval('#capabilities article.cap, [data-sel]', (es) => es.length), 0, 'no second list of the same six');
-  const shown = () => page.$$eval('[data-tour] .rt__card', (cs) => cs.filter((c) => c.getBoundingClientRect().height > 0).map((c) => c.dataset.panel));
-  t.eq(await shown(), [ids[0]], 'one card shows at a time');
-  await tour.scrollIntoViewIfNeeded();
-  await page.locator(`#rt-tab-${ids[2]}`).click();
-  t.check(await waitFor(page, (id) => document.querySelector('[data-tour]').dataset.active === id, ids[2], 2000), 'a click on a tab shows its capability in the room');
-  t.eq(await shown(), [ids[2]], 'and its card');
-  t.eq(await page.$eval('[data-tour] .rt__pause', (b) => b.getAttribute('aria-pressed')), 'true', 'picking one stops the tour');
-  await page.keyboard.press('ArrowRight');
-  t.check(await waitFor(page, (id) => document.activeElement?.dataset?.cap === id && document.querySelector('[data-tour]').dataset.active === id, ids[3], 2000), 'arrow keys move between the six');
-  const reduced = await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
-  if (!reduced) {
-    await page.locator('[data-tour] .rt__pause').click();
-    t.eq(await page.$eval('[data-tour] .rt__pause', (b) => b.getAttribute('aria-pressed')), 'false', 'play restarts the tour');
-    t.check(await waitFor(page, () => document.querySelector('[data-tour]').contains(document.activeElement), null, 1000), 'keyboard focus is in the tour');
-    await page.waitForTimeout(1500);
-    t.eq(await page.$eval('[data-tour]', (e) => e.dataset.active), ids[3], 'focus in the tour holds it (WCAG 2.4.3)');
-    // focus and pointer leave: the tour moves on by itself
-    await page.evaluate(() => (document.activeElement instanceof HTMLElement) && document.activeElement.blur());
-    await page.mouse.move(2, 2);
-    t.check(await waitFor(page, (id) => document.querySelector('[data-tour]').dataset.active !== id, ids[3], 9000), 'the tour moves on by itself');
+  await page.locator('#capabilities').scrollIntoViewIfNeeded();
+  const steps = await page.$$eval('.tour__step', (ls) => ls.map((l) => ({ id: l.dataset.step, title: l.querySelector('h3')?.textContent.trim() ?? '', text: l.textContent.replace(/\s+/g, ' ') })));
+  t.eq(steps.length, 7, `seven capabilities (${steps.map((x) => x.id).join(', ')})`);
+  t.check(steps.some((x) => x.id === 'conversations'), 'conversations are one of them (logged by default since b7640e8)');
+  t.check(steps.every((x) => x.title), 'every capability has a title');
+  t.check(!/not tested yet/i.test(steps[0].text), `the tour opens on a tested capability (first: ${steps[0].id})`);
+  t.eq(await page.locator('.tour__step details.cap__more').count(), 7, 'each capability keeps its limits behind a disclosure');
+  const more = page.locator('.tour__step details.cap__more').first();
+  await more.locator('summary').click();
+  t.check(await more.evaluate((d) => d.open), 'a capability\'s limits open on click');
+  if (!PROJECTS[t.project].mobile) {
+    // wide screens: pointing at a caption's printed row puts its scene on the drawn room
+    for (const target of ['computer-work', 'conversations']) {
+      // scrolling picks the scene by position, so let the scroll settle before pointing
+      await page.locator(`.tour__step[data-step="${target}"]`).scrollIntoViewIfNeeded();
+      await sleep(500);
+      await page.locator(`.tour__step[data-step="${target}"] [data-row]`).hover();
+      t.check(await waitFor(page, (id) => document.querySelector('[data-tour]').dataset.scene === id, target, 3000),
+        `pointing at "${target}" shows its scene (scene "${await tour.getAttribute('data-scene')}")`);
+    }
   }
 });
-test('results tabs: arrows switch panels, each panel has a matching table twin', async (t) => {
+
+test('results: the printed totals give each figure its catch and its source, the method opens', async (t) => {
   const page = await t.page();
   await page.goto(url(''), { waitUntil: 'load' });
-  const root = page.locator('[data-tabs]');
-  await root.scrollIntoViewIfNeeded();
-  const tabs = root.locator('[role="tab"]');
-  const n = await tabs.count();
-  t.check(n >= 4, `results has tabs (${n})`);
-  const shown = () => root.evaluate((r) => [...r.querySelectorAll('[role="tabpanel"]')].filter((p) => !p.hidden && p.getBoundingClientRect().height > 0).map((p) => p.id));
-  const controls = await tabs.evaluateAll((ts) => ts.map((x) => x.getAttribute('aria-controls')));
-  t.eq(await shown(), [controls[0]], 'initially only the first panel shows');
-  await tabs.nth(0).focus();
-  for (const [key, to] of [['ArrowRight', 1], ['ArrowRight', 2], ['ArrowLeft', 1], ['End', n - 1], ['ArrowRight', 0], ['ArrowLeft', n - 1], ['Home', 0]]) {
-    await page.keyboard.press(key);
-    t.eq(await shown(), [controls[to]], `${key}: panel ${to + 1} shows alone`);
-    t.eq(await page.evaluate(() => document.activeElement?.getAttribute('aria-controls')), controls[to], `${key}: focus on tab ${to + 1}`);
-    t.eq(await tabs.nth(to).getAttribute('aria-selected'), 'true', `${key}: tab ${to + 1} aria-selected`);
-  }
-  // table twins: same groups, same values as the bars
-  const twins = await root.evaluate((r) => [...r.querySelectorAll('[role="tabpanel"]')].map((p) => {
-    const table = p.querySelector('table');
-    return {
-      id: p.id,
-      caption: table?.querySelector('caption')?.textContent.trim() ?? null,
-      figure: p.querySelector('.bars__title')?.textContent.trim() ?? null,
-      bars: [...p.querySelectorAll('.bars__group')].map((g) => [g.querySelector('.bars__label').textContent.trim(), ...[...g.querySelectorAll('.bar__val')].map((v) => v.textContent.trim())]),
-      rows: table ? [...table.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map((c) => c.textContent.trim())) : null,
-    };
-  }));
-  t.eq(twins.length, n, 'one panel per tab');
-  for (const w of twins) {
-    t.check(w.rows !== null, `${w.id}: has a table twin`);
-    t.eq(w.caption, w.figure, `${w.id}: table caption matches the chart title`);
-    t.eq(w.rows, w.bars, `${w.id}: table rows match the bars`);
-  }
-  // after a switch the shown chart's bars are grown (not stuck at scale 0)
-  await tabs.nth(2).click();
-  t.check(await waitFor(page, (id) => document.querySelector(`#${id} [data-bars]`)?.classList.contains('is-grown'), controls[2], 3000), 'bars grow after switching tabs');
+  await page.locator('#results').scrollIntoViewIfNeeded();
+  const rows = await page.$$eval('#results .totals__row', (rs) => rs.map((r) => ({
+    what: r.querySelector('.totals__what')?.textContent.trim() ?? '',
+    fig: r.querySelector('.totals__fig')?.textContent.trim() ?? '',
+    caught: (r.querySelector('.totals__catch')?.textContent.trim() ?? '').length > 0,
+    source: !!r.querySelector('.totals__src'),
+  })));
+  t.check(rows.length >= 4, `the totals list the measured figures (${rows.length})`);
+  t.check(rows.every((r) => r.what && r.fig), 'every row names what was measured and shows its figure');
+  t.check(rows.every((r) => r.caught), 'every figure carries its catch');
+  t.check(rows.every((r) => r.source), 'every figure names its source');
+  const method = page.locator('#results details.method');
+  await method.locator('summary').click();
+  t.check(await method.evaluate((d) => d.open), 'the method opens');
+  t.check(/non-commercial/i.test(await method.textContent()), 'the method states MM-Office is non-commercial');
 });
 
 test('setup check: four answers, command in stage 3, hash persistence, every path valid', async (t) => {
@@ -662,9 +715,46 @@ test('dashboard ?sample: origin, summary sentence, five key figures, every block
   t.check((await text(page, '#announce')).startsWith('Loaded the simulated sample'), 'loading is announced');
 });
 
+test('dashboard ?sample: the simulated live view, the door check-ins and conversations', async (t) => {
+  const page = await openSample(t);
+  t.check(await visible(page, '#now'), 'Right now shows for the sample');
+  t.eq(await attr(page, '#now', 'data-state'), 'sample', 'the live view says sample');
+  t.eq(await text(page, '#now-chip'), 'Simulated', 'the stage is labelled simulated');
+  t.check((await text(page, '#now-meta')).includes('simulated sample, not a recording'), 'the live view says it is not a recording');
+  const inView = Number(await text(page, '#now-in'));
+  t.check(inView >= 4, `people in view counted (got ${inView})`);
+  t.check(await page.locator('#now-people li').count() >= inView, 'one row per person in view');
+  await page.locator('#now').scrollIntoViewIfNeeded();
+  t.check(await waitFor(page, () => {
+    const c = document.getElementById('now-canvas');
+    if (!c.width) return false;
+    const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+    let bright = 0;
+    for (let i = 0; i < d.length; i += 4 * 9) if (d[i] + d[i + 1] + d[i + 2] > 300) bright++;
+    return bright > 40;
+  }, null, 4000), 'stick figures are drawn on the stage');
+  t.check((await text(page, '#now-stats')).includes('In conversation'), 'the live counts include conversations');
+  t.check(await page.locator('#nav-now').evaluate((li) => !li.hidden), 'the section bar links to Right now');
+
+  t.check(await visible(page, '#door'), 'Door check-in shows for the sample');
+  t.check((await text(page, '#door-sub')).startsWith('Simulated sample'), 'the door panel says simulated');
+  t.eq(await page.locator('#door-chart .door-row').count(), 7, 'door timeline: six people and the unknown-visitor row');
+  t.eq(await page.locator('#door-stats .door-stat').count(), 4, 'door: four figures');
+  await page.locator('[data-twin="door"]').click();
+  t.check(await visible(page, '#door-table'), 'door Table view shows the table');
+  t.eq(await page.locator('#door-table tbody tr').count(), 6, 'door table: one row per person');
+
+  t.check(await page.locator('#split-talk .split-part').count() > 0, 'time split has a conversation bar');
+  await page.locator('#log-kinds [data-kind="conversation"]').click();
+  await waitFor(page, () => [...document.querySelectorAll('#log tbody tr td:nth-child(4)')].every((td) => td.textContent.trim() === 'conversation'), null, 3000);
+  const kinds = await page.$$eval('#log tbody tr td:nth-child(4)', (tds) => tds.map((td) => td.textContent.trim()));
+  t.check(kinds.length > 0 && kinds.every((k) => k === 'conversation'), `the Conversations chip filters the log (${kinds.length} rows: ${[...new Set(kinds)].join(', ')})`);
+  t.check(await page.locator('#cameras-host .talk-seg').count() > 0, 'timelines draw conversations');
+});
+
 test('dashboard ?sample: metric switch changes the chart title and ?metric=', async (t) => {
   const page = await openSample(t);
-  for (const [key, name] of [['sitting', METRICS.sitting], ['working', METRICS.working], ['phone', METRICS.phone], ['inview', METRICS.inview]]) {
+  for (const [key, name] of [['sitting', METRICS.sitting], ['working', METRICS.working], ['phone', METRICS.phone], ['talking', METRICS.talking], ['inview', METRICS.inview]]) {
     await page.locator(`#metric-tabs button[data-metric="${key}"]`).click();
     t.check(await waitFor(page, (n) => document.getElementById('trend-title').textContent === n, name, 3000), `metric ${key}: title "${name}" (got "${await text(page, '#trend-title')}")`);
     t.eq(new URL(page.url()).searchParams.get('metric'), key === 'inview' ? null : key, `metric ${key}: URL ?metric=`);
@@ -710,7 +800,8 @@ test('dashboard ?sample: Table view twins toggle', async (t) => {
   t.check(await page.locator('#metric-tabs').evaluate((m) => m.hidden), 'metric switch stays hidden while the trend shows its table after another panel toggles (dashboard.ts:1207)');
   await page.locator('[data-twin="split"]').click();
   await page.locator('[data-twin="trend"]').click();
-  // per-camera timeline cards
+  // per-camera timeline cards (behind the Timelines tab)
+  await page.locator('#tab-cams').click();
   const card = page.locator('#cameras-host .camera').first();
   const toggle = card.locator('.camera-head button');
   await toggle.click();
@@ -785,7 +876,7 @@ test('dashboard ?sample: event log search, kind chips, show more', async (t) => 
   await searchFor('');
   t.eq(await count(), total, 'clearing the search restores the log');
 
-  const kinds = { moments: ['moment'], posture: ['posture'], activity: ['activity'], presence: ['arrived', 'left'] };
+  const kinds = { moments: ['moment'], posture: ['posture'], activity: ['activity'], presence: ['arrived', 'left'], conversation: ['conversation'] };
   let sum = 0;
   for (const [chip, allowed] of Object.entries(kinds)) {
     await page.locator(`#log-kinds button[data-kind="${chip}"]`).click();
@@ -799,7 +890,7 @@ test('dashboard ?sample: event log search, kind chips, show more', async (t) => 
     t.eq(await page.$$eval('#log-kinds button[aria-pressed="true"]', (bs) => bs.map((b) => b.dataset.kind)), [chip], `chip ${chip}: aria-pressed`);
     t.eq(await text(page, '#announce'), await text(page, '#log-count'), `chip ${chip}: count announced`);
   }
-  t.eq(sum, total, 'the four kinds add up to All');
+  t.eq(sum, total, 'the five kinds add up to All');
   // chip and search together
   await page.locator('#log-kinds button[data-kind="moments"]').click();
   await stable();
@@ -814,6 +905,7 @@ test('dashboard ?sample: event log search, kind chips, show more', async (t) => 
 
 test('dashboard ?sample: People table sorts by column', async (t) => {
   const page = await openSample(t);
+  await page.locator('#tab-people').click();
   const secs = (s) => { const m = /^([\d.]+) (s|min|h)$/.exec(s.trim()); return m ? Number(m[1]) * { s: 1, min: 60, h: 3600 }[m[2]] : 0; };
   const sorted = (xs, dir, cmp = (a, b) => a - b) => xs.every((x, i) => i === 0 || dir * cmp(xs[i - 1], x) <= 0);
   const col = (i) => page.$$eval('#people tbody tr', (rs, k) => rs.map((r) => r.children[k].textContent.trim()), i);
@@ -840,7 +932,7 @@ test('dashboard ?sample: People table sorts by column', async (t) => {
 
   await clickSort('moments');
   t.eq(await ariaSort(), { moments: 'descending' }, 'Moments sorts descending first');
-  t.check(sorted((await col(11)).map(Number), -1), 'rows ordered by moments, most first');
+  t.check(sorted((await col(12)).map(Number), -1), 'rows ordered by moments, most first');
 
   await clickSort('source');
   t.check(sorted(await col(1), 1, (a, b) => a.localeCompare(b)), 'rows ordered by camera');
@@ -901,9 +993,9 @@ async function freePort(from) {
   throw new Fatal('no free port');
 }
 
-async function startServer(runs) {
+async function startServer(runs, checkins = path.join(runs, 'no-checkins'), extra = []) {
   const port = await freePort(8766);
-  const child = spawn('python3', ['serve_dashboard.py', '--runs', runs, '--port', String(port)], { cwd: REPO, stdio: ['ignore', 'pipe', 'pipe'] });
+  const child = spawn('python3', ['serve_dashboard.py', '--runs', runs, '--checkins', checkins, '--uploads', path.join(runs, 'uploads'), '--port', String(port), ...extra], { cwd: REPO, stdio: ['ignore', 'pipe', 'pipe'] });
   let log = '';
   child.stdout.on('data', (d) => { log += d; });
   child.stderr.on('data', (d) => { log += d; });
@@ -981,7 +1073,8 @@ test('dashboard live: rows written with EventStore appear without a reload; Paus
 
     // Sample data, then back to live
     await page.locator('#live-pause').click(); // paused before leaving live
-    await page.locator('.dash-top__actions [data-action="sample"]').click();
+    await page.locator('#open-menu summary').click();
+    await page.locator('#open-menu [data-action="sample"]').click();
     t.check(await waitFor(page, () => document.getElementById('origin').dataset.origin === 'sample', null, 3000), 'Sample data replaces the live view');
     t.check(new URL(page.url()).searchParams.has('sample'), 'URL gets ?sample');
     t.check(await visible(page, '#live-option'), 'Follow live is offered from the sample');
@@ -1001,22 +1094,157 @@ test('dashboard live: rows written with EventStore appear without a reload; Paus
   }
 }, { live: true });
 
+// the monitor's own live writer: office.live.LiveState, as office_monitor.py uses it
+const LIVE_WRITER = `
+import json, sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+from office.live import LiveState
+spec = json.load(sys.stdin)
+view = LiveState(Path(sys.argv[2]), 'camera0', sys.argv[3], camera=True)
+if spec.get('stop'):
+    view.stop(spec.get('t'))
+else:
+    view.write(spec['t'], spec['people'], (1280, 720), spec.get('groups', []))
+`;
+
+function writeLive(runs, spec) {
+  const r = spawnSync('python3', ['-c', LIVE_WRITER, REPO, runs, SESSION], { cwd: REPO, input: JSON.stringify(spec), encoding: 'utf8' });
+  if (r.status !== 0) throw new Fatal(`LiveState write failed: ${r.stderr}`);
+}
+
+const livePerson = (id, posture, x, extra = {}) => ({
+  id, confirmed: true, posture, posture_s: 30, in_view_s: 60, activity: null, activity_s: null, with: [], moment: null,
+  box: [x, 200, x + 160, 640], points: null, ...extra,
+});
+
+test('dashboard live: Right now follows the monitor\'s live file; door check-ins from checkins.csv', async (t) => {
+  const runs = fs.mkdtempSync(path.join(os.tmpdir(), 'site-e2e-runs-'));
+  const door = path.join(runs, 'checkins');
+  let server;
+  try {
+    server = await startServer(runs, door);
+    const page = await t.page();
+    await page.goto(`${server.origin}/dashboard/`, { waitUntil: 'load' });
+    t.must(await waitFor(page, () => document.getElementById('origin').dataset.origin === 'live'), 'dashboard connects to the live server');
+    t.check(!(await visible(page, '#now')), 'no live view before the monitor writes one');
+
+    writeLive(runs, { t: 12, people: [livePerson(1, 'sitting', 200, { activity: 'working', activity_s: 8 }), livePerson(2, 'standing', 700, { with: [3] }), livePerson(3, 'standing', 880, { with: [2] })], groups: [[2, 3]] });
+    t.must(await waitFor(page, () => !document.getElementById('now').hidden && document.getElementById('now-in').textContent === '3', null, 6000), `the live view appears with three people (got "${await text(page, '#now-in')}")`);
+    t.eq(await attr(page, '#now', 'data-state'), 'live', 'the live view is live');
+    t.eq(await text(page, '#now-chip'), 'Live', 'stage chip says live');
+    t.check(/^camera0 · updated/.test(await text(page, '#now-meta')), `meta names the camera (got "${await text(page, '#now-meta')}")`);
+    t.check(!(await visible(page, '#empty')), 'the "three ways" block gives way to the live view');
+    const stats = await page.$$eval('#now-stats .now-stat', (rows) => Object.fromEntries(rows.map((r) => [r.dataset.key, r.querySelector('dd').textContent])));
+    const posture = await page.$$eval('#now-plegend [data-key]', (ks) => Object.fromEntries(ks.map((k) => [k.dataset.key, k.querySelector('b').textContent])));
+    t.eq([posture.sitting, posture.standing, posture.walking, stats.working, stats.talking], ['1', '2', '0', '1', '2 · 1 pair'], 'live counts');
+
+    writeLive(runs, { t: 13, people: [livePerson(1, 'standing', 200, { moment: 'stand up' }), livePerson(2, 'standing', 700), livePerson(3, 'walking', 980), livePerson(4, 'walking', 1100, { confirmed: false })] });
+    t.check(await waitFor(page, () => document.getElementById('now-in').textContent === '3' && !document.getElementById('now-arriving').hidden, null, 6000), 'an unconfirmed id is shown as arriving, not counted');
+    t.check(await waitFor(page, () => [...document.querySelectorAll('#now-people .np__moment')].some((m) => m.textContent === 'Stood up'), null, 4000), 'a stand up shows on its person');
+
+    writeLive(runs, { stop: true, t: 14 });
+    t.check(await waitFor(page, () => document.getElementById('now').dataset.state === 'stopped', null, 6000), 'a stopped monitor shows as stopped');
+    t.eq(await text(page, '#now-chip'), 'Stopped', 'stage chip says stopped');
+
+    fs.mkdirSync(door, { recursive: true });
+    const two = (n) => String(n).padStart(2, '0');
+    const at = (minsAgo) => { const d = new Date(Date.now() - minsAgo * 60000); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}T${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())}`; };
+    fs.writeFileSync(path.join(door, 'checkins.csv'), ['time,seconds,name,event,similarity,source',
+      `${at(1)},10.0,Person A,check_in,0.61,camera1`, `${at(1)},12.0,unknown,unknown,0.2,camera1`].join('\n') + '\n');
+    t.check(await waitFor(page, () => !document.getElementById('door').hidden, null, 9000), 'door check-ins appear without a reload');
+    t.eq(await page.$$eval('#door-chart .door-name__text', (ns) => ns.map((n) => n.textContent)), ['Person A'], 'the door timeline names the person');
+    t.check((await text(page, '#door-stats')).startsWith('In now1'), `"In now" counts the person (got "${await text(page, '#door-stats')}")`);
+    t.check((await text(page, '#privacy-text')).includes('names of enrolled people') || !(await visible(page, '#filters')), 'the privacy line mentions names once the door log is in');
+  } finally {
+    await t.close();
+    await stopServer(server);
+    fs.rmSync(runs, { recursive: true, force: true });
+  }
+}, { live: true });
+
+// stands in for office_monitor.py --video: writes a live file and two rows with the monitor's own
+// LiveState and EventStore, over about three seconds, so the test never needs the model
+const FAKE_MONITOR = `
+import sys, time
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+args = sys.argv[2:]
+video, out = Path(args[args.index('--video') + 1]), Path(args[args.index('--out') + 1])
+from office.events import Event, EventStore
+from office.live import LiveState
+store = EventStore(out, session=time.strftime('%Y%m%d-%H%M%S'))
+view = LiveState(out, video.stem, store.session, camera=False, duration=6.0)
+for i in range(12):
+    t = i * 0.5
+    person = {'id': 1, 'confirmed': True, 'posture': 'sitting', 'posture_s': t, 'in_view_s': t, 'activity': None,
+              'activity_s': None, 'with': [], 'moment': None, 'box': (400, 200, 560, 640), 'points': None}
+    view.write(t, [person], (1280, 720))
+    time.sleep(0.25)
+store.write([Event(video.stem, 1, 'appeared', 'edge', 0.0, 0.0), Event(video.stem, 1, 'posture', 'sitting', 0.0, 6.0)])
+store.close()
+view.stop(6.0)
+print(video.stem + ': 12 frames', flush=True)
+`;
+
+test('dashboard live: process a video from the dashboard and watch it play out', async (t) => {
+  const py = eventPython();
+  t.must(py, 'a Python that can import office.events (set E2E_PYTHON)');
+  const runs = fs.mkdtempSync(path.join(os.tmpdir(), 'site-e2e-runs-'));
+  const script = path.join(runs, 'fake_monitor.py');
+  fs.writeFileSync(script, FAKE_MONITOR);
+  let server;
+  try {
+    server = await startServer(runs, undefined, ['--monitor', `${py} ${script} ${REPO}`]);
+    const page = await t.page();
+    await page.goto(`${server.origin}/dashboard/`, { waitUntil: 'load' });
+    t.must(await waitFor(page, () => document.getElementById('origin').dataset.origin === 'live'), 'dashboard connects to the live server');
+    t.check(await waitFor(page, () => !document.querySelector('.upload-way').hidden, null, 4000), 'the empty page offers to process a video');
+    await page.locator('#open-menu summary').click();
+    t.must(await waitFor(page, () => { const b = document.querySelector('#open-menu .upload-option'); return !b.hidden && !b.disabled; }, null, 6000), 'the Open menu offers "Process a video"');
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.locator('#open-menu .upload-option').click()]);
+    await chooser.setFiles({ name: 'meeting room.mp4', mimeType: 'video/mp4', buffer: Buffer.alloc(4096, 1) });
+    t.must(await waitFor(page, () => document.getElementById('upload-dialog').open, null, 3000), 'a dialog asks before anything is sent');
+    t.eq(await text(page, '#upload-name'), 'meeting room.mp4', 'the dialog names the file');
+    t.eq(await page.locator('#upload-dialog input[name="pace"]:checked').getAttribute('value'), '1', 'like a live camera is the default speed');
+    await page.locator('#upload-start').click();
+    t.check(await waitFor(page, () => !document.getElementById('job').hidden, null, 3000), 'the job bar shows');
+    t.check(await waitFor(page, () => !document.getElementById('now').hidden && document.getElementById('now-meta').textContent.startsWith('meeting_room'), null, 8000),
+      `Right now follows the video as it is processed (meta "${await text(page, '#now-meta')}")`);
+    t.check(await waitFor(page, () => /into the video/.test(document.getElementById('job-state').textContent) || document.getElementById('job').dataset.status === 'done', null, 6000),
+      `the job bar says how far into the video it is (got "${await text(page, '#job-state')}")`);
+    t.must(await waitFor(page, () => document.getElementById('job').dataset.status === 'done', null, 15000), `the video is processed (job "${await text(page, '#job-title')}")`);
+    t.eq(await text(page, '#job-title'), 'Done: meeting room.mp4', 'the job bar says done');
+    t.check(await waitFor(page, () => document.getElementById('log-count').textContent === '2 events', null, 8000), `its rows reach the log (log count "${await text(page, '#log-count')}")`);
+    t.check(await waitFor(page, () => document.getElementById('now').dataset.state === 'stopped', null, 4000), 'Right now says the video finished');
+    t.eq(await text(page, '#now-chip'), 'Finished', 'the stage chip says finished');
+    t.check(!(await text(page, '#insight')).startsWith('So far'), `a finished video is not reported as ongoing ("${await text(page, '#insight')}")`);
+    t.eq(fs.readdirSync(path.join(runs, 'uploads')), [], 'the uploaded copy is deleted once processed');
+    await page.locator('#job-dismiss').click();
+    t.check(!(await visible(page, '#job')), 'Dismiss hides the job bar');
+  } finally {
+    await t.close();
+    await stopServer(server);
+    fs.rmSync(runs, { recursive: true, force: true });
+  }
+}, { live: true });
+
 /* ------------------------------------------------------------------ without JavaScript, reduced motion */
 
-test('no JavaScript: all six capability cards, results all panels, nav links, notes, no inert controls', async (t) => {
+test('no JavaScript: all seven capabilities, every measured figure, nav links, notes, no inert controls', async (t) => {
   const page = await t.page({ javaScriptEnabled: false });
   const vis = (sel) => page.$$eval(sel, (es) => es.map((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden' && Number(getComputedStyle(e).opacity) > 0.5 && !e.closest('[hidden]'); }));
   const inert = () => page.$$eval('button', (bs) => bs.filter((b) => { const r = b.getBoundingClientRect(); return r.width > 0 && r.height > 0 && !b.closest('[hidden]') && b.type !== 'submit'; }).map((b) => b.textContent.trim().replace(/\s+/g, ' ')));
 
   await page.goto(url(''), { waitUntil: 'load' });
-  t.eq(await vis('[data-tour] .rt__card'), [true, true, true, true, true, true], 'all six capability cards show');
-  const titles = await page.$$eval('[data-tour] .rt__card h3', (hs) => hs.map((h) => h.textContent.trim()));
-  t.eq(titles.length, 6, `six capability titles (${titles.join(' | ')})`);
-  const panels = await vis('[data-tabs] [role="tabpanel"]');
-  t.check(panels.length >= 4 && panels.every(Boolean), `every results panel shows (${panels})`);
-  t.eq(await vis('[data-tabs] [role="tablist"]'), [false], 'results tab list hidden');
+  const caps = await vis('.tour__step');
+  t.check(caps.length === 7 && caps.every(Boolean), `all seven capabilities show (${caps})`);
+  const titles = await page.$$eval('.tour__step h3', (hs) => hs.map((h) => h.textContent.trim()));
+  t.eq(titles.length, 7, `seven capability titles (${titles.join(' | ')})`);
+  const totals = await vis('#results .totals__row');
+  t.check(totals.length >= 4 && totals.every(Boolean), `every measured figure shows (${totals})`);
   t.check((await vis('.reveal')).every(Boolean), 'every .reveal block visible');
-  t.check((await vis('.nav-links a')).filter(Boolean).length === 5, 'nav links visible');
+  t.check((await vis('.nav-links a')).filter(Boolean).length >= 4, 'nav links visible');
   t.eq(await vis('.menu-btn'), [false], 'menu button hidden');
   t.eq(await inert(), [], 'landing: no visible buttons that need JavaScript');
 

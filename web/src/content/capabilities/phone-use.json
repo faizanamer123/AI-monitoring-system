@@ -2,7 +2,7 @@
   "order": 4,
   "short": "Phone use",
   "title": "Using a phone",
-  "tagline": "A phone near a wrist, away from the head. Optionally, a hand on the phone as well.",
+  "tagline": "A phone held near a wrist, away from the head.",
   "status": "default",
   "scored": "scored",
   "evidence": "phone",
@@ -24,7 +24,7 @@
     "Optional hand check: the project’s own hand detector, run only around people with a phone nearby."
   ],
   "stops": [
-    "About half of the labelled phone use on MEVA went unreported, with or without the hand check.",
+    "On MEVA, about 6 in 10 labelled phone uses went unreported with the hand check on. Without it, this has not been re-measured.",
     "A phone covered by the hand that holds it, or too small to spot, is not seen at all.",
     "The scores come from the optional search around each person. The default search of the whole picture has not been measured for phones yet.",
     "The test matched reports by kind and time, not by person, so in a crowded room one person’s report can be credited to someone else.",

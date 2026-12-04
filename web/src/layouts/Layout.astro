@@ -2,15 +2,22 @@
 import '../styles/global.css';
 import Icon from '../components/Icon.astro';
 import Logo from '../components/Logo.astro';
+import { FIGURES } from '../components/shell/story';
 import { BRANCH_URL, REPO_URL } from '../data/facts';
 import { url } from '../lib/url';
+// the faces the first screen is set in, fetched with the page instead of after the CSS: the hero
+// headline set in the fallback serif wrapped to a third line, and the swap moved the page (CLS 0.05
+// on desktop, 0.12 on a phone)
+import fontDisplay from '@fontsource-variable/fraunces/files/fraunces-latin-opsz-normal.woff2?url';
+import fontDisplayItalic from '@fontsource-variable/fraunces/files/fraunces-latin-opsz-italic.woff2?url';
+import fontText from '@fontsource-variable/manrope/files/manrope-latin-wght-normal.woff2?url';
 
 interface Props {
   title: string;
   description: string;
   /** site-relative path of this page, with trailing slash */
   path: string;
-  /** "ink": the header starts transparent over a dark hero; "page": solid from the top */
+  /** "ink": the header starts transparent over a dark hero; "page": the bar shows from the top */
   tone?: 'ink' | 'page';
   schema?: Record<string, unknown>[];
 }
@@ -23,7 +30,7 @@ const NAME = 'Roomlog';
 const siteUrl = site ? new URL(url(), site).href : undefined;
 // node ids so the graph is one connected description, not unrelated nodes
 const ref = (name: string) => ({ '@id': `${siteUrl ?? ''}#${name}` });
-const OG_ALT = 'Roomlog: see how a room is used without keeping a single frame. A generated illustration of an office, with people marked in the monitor’s style as sitting and working, standing on a call, and walking.';
+const OG_ALT = 'Roomlog: “It writes down what happened, not what it saw.” Beside the headline, a generated illustration of an office, with three people boxed in the monitor’s style: one sitting at a computer, one standing on a call, one walking.';
 
 // three pages: the landing page (sections below), /get-started/ and /dashboard/
 const nav = [
@@ -31,10 +38,14 @@ const nav = [
   { href: url('#how'), label: 'How it works' },
   { href: url('#results'), label: 'Results' },
   { href: url('#privacy'), label: 'Privacy' },
+  // the dashboard itself (your own log, or a video you process there), not only the sample
+  { href: url('dashboard/'), path: '/dashboard/', label: 'Dashboard' },
   { href: url('get-started/'), path: '/get-started/', label: 'Get started' },
 ];
 const current = (p?: string) => (p && path.startsWith(p) ? 'page' : undefined);
 const onDashboard = path.startsWith('/dashboard');
+// which page this is, for page-level CSS (the dashboard keeps its compact tool type)
+const page = path === '/' ? 'home' : path.replace(/^\/|\/$/g, '').split('/')[0];
 // the dashboard is a tool, not a brochure: no anchor links into the landing page, no CTA to itself
 const navItems = onDashboard
   ? [{ href: url(), label: 'Overview' }, { href: url('get-started/'), path: '/get-started/', label: 'Get started' }]
@@ -73,7 +84,10 @@ const graph = {
     <meta name="description" content={description} />
     {canonical && <link rel="canonical" href={canonical} />}
     <meta name="color-scheme" content="light" />
-    <meta name="theme-color" content="#0a1622" />
+    <meta name="theme-color" content="#05090f" />
+    <link rel="preload" href={fontDisplay} as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href={fontDisplayItalic} as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href={fontText} as="font" type="font/woff2" crossorigin />
     <link rel="icon" href={url('favicon.svg')} type="image/svg+xml" />
     <link rel="icon" href={url('favicon-32.png')} sizes="32x32" type="image/png" />
     <link rel="apple-touch-icon" href={url('apple-touch-icon.png')} />
@@ -94,29 +108,55 @@ const graph = {
     {ogImage && <meta name="twitter:image:alt" content={OG_ALT} />}
     <script type="application/ld+json" set:html={JSON.stringify(graph)} />
     <script is:inline>
-      // before paint: mark JS as available and set up the reveal contract
+      // before paint: mark JS as available, start the load intro, set up the reveal contract
       (function () {
         var d = document.documentElement;
         d.classList.add('js');
         var still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-        // the load intro (reference sites' logo loader): the R draws itself in a tile, then the
-        // overlay fades. CSS alone ends it, it never takes clicks, and it is off under reduced motion
-        if (!still) { d.classList.add('pl-on'); addEventListener('keydown', function () { d.classList.add('pl-done'); }, { once: true }); }
-        var wait = still ? 0 : d.getAttribute('data-pl') === 'short' ? 560 : 980;
-        // the header logo draws once the page has painted and the overlay lifts, so it is seen on every load
-        var go = function () { if (!d.classList.contains('brand-go')) requestAnimationFrame(function () { requestAnimationFrame(function () { setTimeout(function () { d.classList.add('brand-go'); }, wait); }); }); };
+        if (!still) d.classList.add('motion-ok');
+        // the intro plays on every load: about 0.7 s on the first page of a visit, under 0.4 s after
+        try { if (sessionStorage.getItem('roomlog-intro')) d.setAttribute('data-pl', 'short'); sessionStorage.setItem('roomlog-intro', '1'); } catch (e) {}
+        var short = d.getAttribute('data-pl') === 'short';
+        // the header logo draws once the intro has folded away, so it is seen on every load
+        var wait = still ? 0 : short ? 390 : 700;
+        var draw = function () { d.classList.add('brand-go'); };
+        if (!still) {
+          // the load intro (the owner keeps it on every load): CSS alone ends it and it never takes a
+          // click; any key, click, tap or wheel skips straight to the page
+          d.classList.add('pl-on');
+          // only while it plays: once it is over there is nothing to skip, and a class on <html> then
+          // restyled the whole page on the reader's first scroll or click
+          var t0 = performance.now(), playing = short ? 450 : 800;
+          var kinds = ['keydown', 'pointerdown', 'wheel', 'touchstart'];
+          var skip = function () {
+            if (d.classList.contains('pl-done') || performance.now() - t0 > playing) return;
+            d.classList.add('pl-done'); draw();
+          };
+          kinds.forEach(function (t) { addEventListener(t, skip, { once: true, passive: true }); });
+          setTimeout(function () { kinds.forEach(function (t) { removeEventListener(t, skip); }); }, playing);
+        }
+        var go = function () { if (!d.classList.contains('brand-go')) requestAnimationFrame(function () { requestAnimationFrame(function () { setTimeout(draw, wait); }); }); };
         if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else go();
-        setTimeout(function () { d.classList.add('brand-go'); }, 1500 + wait);
-        // back/forward cache: replay when the page is shown again
-        addEventListener('pageshow', function (e) { if (e.persisted) { d.classList.remove('brand-go'); void d.offsetWidth; go(); } });
+        setTimeout(draw, 1500 + wait);
+        // back/forward cache: replay the logo when the page is shown again
+        addEventListener('pageshow', function (e) { if (e.persisted) { d.classList.remove('brand-go'); void d.offsetWidth; wait = 0; go(); } });
+        // page to page: the new page's own load intro is the transition, a camera shutter (global.css,
+        // "page to page"). Only on the reveal that starts this load, and only while the intro still plays;
+        // a page restored from the back/forward cache gets the plain fade
+        var fresh = true;
+        addEventListener('pagereveal', function (e) {
+          d.classList.toggle('pl-vt', !!(fresh && e.viewTransition && d.classList.contains('pl-on') && !d.classList.contains('pl-done')));
+          fresh = false;
+        });
+        addEventListener('pageswap', function () { d.classList.remove('pl-vt'); });
         if (!still && 'IntersectionObserver' in window) {
           d.classList.add('js-fade');
-          // never leave content hidden: after 2 s reveal what is on screen (or everything, if the
-          // page script that watches the scroll never ran); the rest still enters as it is reached
-          var all = function () { document.querySelectorAll('.reveal').forEach(function (el) { el.classList.add('is-in'); }); };
+          // never leave content lowered: after 2 s settle what is on screen (or everything, if the
+          // page script that watches the scroll never ran); the rest still lifts as it is reached
+          var all = function () { document.querySelectorAll('.reveal, .reveal-lines').forEach(function (el) { el.classList.add('is-in'); }); };
           setTimeout(function () {
             var ready = d.classList.contains('reveal-ready');
-            document.querySelectorAll('.reveal').forEach(function (el) {
+            document.querySelectorAll('.reveal, .reveal-lines').forEach(function (el) {
               if (!ready || el.getBoundingClientRect().top < innerHeight * 1.1) el.classList.add('is-in');
             });
           }, 2000);
@@ -125,41 +165,46 @@ const graph = {
       })();
     </script>
   </head>
-  <body>
+  <body data-page={page}>
     <div class="pl" aria-hidden="true">
+      <span class="pl__panel"></span>
+      <span class="pl__edge pl__edge--t"></span><span class="pl__edge pl__edge--b"></span>
       <div class="pl__stage">
-        <span class="pl__tile">
-          <svg viewBox="0 0 24 24" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-            <path class="pl-stem" pathLength="1" d="M6 20.25V3.75" />
-            <path class="pl-room" pathLength="1" d="M6 3.75h8.5a3 3 0 0 1 3 3v3a3 3 0 0 1-3 3H6" />
-            <path class="pl-door" pathLength="1" d="M10.5 12.75a7.5 7.5 0 0 1 7.5 7.5" />
-          </svg>
-          <span class="pl__glint"></span>
-        </span>
+        <svg class="pl__mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+          <path class="pl-stem" pathLength="1" d="M6 20.25V3.75" />
+          <path class="pl-room" pathLength="1" d="M6 3.75h8.5a3 3 0 0 1 3 3v3a3 3 0 0 1-3 3H6" />
+          <path class="pl-door" pathLength="1" d="M10.5 12.75a7.5 7.5 0 0 1 7.5 7.5" />
+        </svg>
         <span class="pl__word">{NAME}</span>
-        <span class="pl__bar"><span></span></span>
+        <i class="pl__c pl__c--tl"></i><i class="pl__c pl__c--tr"></i><i class="pl__c pl__c--bl"></i><i class="pl__c pl__c--br"></i>
+        <span class="pl__tag">room</span>
       </div>
+      <span class="pl__row"></span>
     </div>
     <a class="skip-link" href="#main-content">Skip to content</a>
 
-    <header class="site-header" data-tone={tone}>
+    <header class="site-header" data-tone={tone} data-surface="dark">
       <nav class="nav" aria-label="Main">
-        <a class="brand" href={url()} aria-label={`${NAME}, home`}>
+        <a class="brand" href={url()} aria-label={`${NAME}, home`} data-cursor="home">
           <Logo intro />
         </a>
+        {page === 'home' && (
+          <p class="nav-readout" aria-hidden="true"><i></i><span data-clock>--:--</span> · {FIGURES.length} in view · sample</p>
+        )}
         <ul class="nav-links">
           {navItems.map((item) => <li><a href={item.href} aria-current={current(item.path)}>{item.label}</a></li>)}
         </ul>
         <div class="nav-actions">
           {!onDashboard && (
-            <a class="btn btn-cta" href={url('dashboard/')}>
-            <Icon name="chart" />
-            <span class="btn-label-long">Open the dashboard</span>
-            <span class="btn-label-short">Dashboard</span>
-          </a>
+            <a class="btn btn-cta btn-sm nav-cta" href={url('dashboard/?sample')} data-cursor="sample data">
+              <span class="btn-label-long">Explore with sample data</span>
+              <span class="btn-label-short">Sample data</span>
+              <Icon name="arrow" />
+            </a>
           )}
-          <button class="icon-btn menu-btn" type="button" aria-expanded="false" aria-controls="menu-panel" aria-label="Menu">
-            <Icon name="menu" />
+          <button class="icon-btn menu-btn" type="button" aria-expanded="false" aria-controls="menu-panel" aria-label="Menu" data-cursor="menu">
+            <Icon name="menu" class="i-open" />
+            <Icon name="close" class="i-close" />
           </button>
         </div>
         <div class="menu-panel" id="menu-panel" hidden>
@@ -176,56 +221,95 @@ const graph = {
       <slot />
     </main>
 
-    <footer class="site-footer on-ink">
-      <div class="container footer-cols">
-        <div class="footer-brand">
-          <a class="brand" href={url()} aria-label={`${NAME}, home`}><Logo /></a>
-          <p>Roomlog is an office activity monitor that keeps a list of events instead of video. Every number on this site
-            comes from the project’s own tests and code.</p>
-          <p class="footer-note">Photos on this site are generated illustrations; the boxes and labels on them are drawn, not detected.</p>
+    <footer class="site-footer grain" data-sx-surface="dark">
+      <div class="container-wide footer-top">
+        <div class="footer-about">
+          <p class="footer-about__line">A list of what happened, <em>not a recording of it.</em></p>
+          <p>Roomlog is an office activity monitor for a webcam or a recorded video. Every number on this site comes from the project’s own tests and code.</p>
         </div>
-        <nav aria-label="On the overview">
-          <h2>Overview</h2>
-          <ul>
-            <li><a href={url('#log')}>What it keeps</a></li>
-            <li><a href={url('#capabilities')}>Capabilities</a></li>
-            <li><a href={url('#how')}>How it works</a></li>
-            <li><a href={url('#results')}>Results</a></li>
-            <li><a href={url('#dashboard')}>Dashboard preview</a></li>
-            <li><a href={url('#privacy')}>Privacy</a></li>
-          </ul>
-        </nav>
-        <nav aria-label="Tools">
-          <h2>Tools</h2>
-          <ul>
-            <li><a href={url('dashboard/')}>Event dashboard</a></li>
-            <li><a href={url('dashboard/?sample')}>Dashboard with sample data</a></li>
-            <li><a href={url('get-started/')}>Get started</a></li>
-            <li><a href={url('get-started/#check')}>Setup check</a></li>
-          </ul>
-        </nav>
-        <nav aria-label="Code">
-          <h2>Code</h2>
-          <ul>
-            <li><a href={BRANCH_URL} rel="noopener">office-monitor branch</a></li>
-            <li><a href={`${REPO_URL}/issues`} rel="noopener">Issues</a></li>
-            <li><a href={url('llms.txt')}>llms.txt</a></li>
-          </ul>
-        </nav>
+        <div class="footer-links">
+          <nav aria-label="Pages">
+            <h2>Pages</h2>
+            <ul>
+              <li><a href={url()}>Overview</a></li>
+              <li><a href={url('dashboard/')}>Dashboard</a></li>
+              <li><a href={url('dashboard/?sample')}>Sample dashboard</a></li>
+              <li><a href={url('get-started/')}>Get started</a></li>
+              <li><a href={url('get-started/#check')}>Setup check</a></li>
+            </ul>
+          </nav>
+          <nav aria-label="Code">
+            <h2>Code</h2>
+            <ul>
+              <li><a href={BRANCH_URL} rel="noopener">office-monitor branch <Icon name="external" /></a></li>
+              <li><a href={`${REPO_URL}/issues`} rel="noopener">Issues <Icon name="external" /></a></li>
+              <li><a href={url('llms.txt')}>llms.txt</a></li>
+            </ul>
+          </nav>
+        </div>
       </div>
-      <div class="container footer-base">
-        <p>Built from the <code>office-monitor</code> branch. The dashboard computes everything in your browser.</p>
+      <div class="container-wide footer-base">
+        <p>Photos on this site are generated illustrations, with boxes and labels drawn to show what the monitor marks. The stick figures at the top of the landing page are the pose model’s real output for its picture.</p>
+        <p>Built from the <code>office-monitor</code> branch.</p>
       </div>
     </footer>
 
     <script>
+      import { onFrame } from '../scripts/shell/scroll';
+      import { startCursor, startMagnets } from '../scripts/shell/cursor';
+
       const root = document.documentElement;
 
-      // header: transparent over the dark hero, a solid pill once scrolled
-      const header = document.querySelector('.site-header')!;
-      const onScroll = () => header.classList.toggle('is-scrolled', scrollY > 24);
-      addEventListener('scroll', onScroll, { passive: true });
-      onScroll();
+      // header: transparent over the dark hero, a compact frosted bar once the page scrolls
+      const header = document.querySelector<HTMLElement>('.site-header')!;
+      onFrame((y) => header.classList.toggle('is-scrolled', y > 24));
+
+      // the readout's clock is the visitor's own, to the minute
+      const clock = header.querySelector<HTMLElement>('[data-clock]');
+      if (clock) {
+        const tick = () => {
+          const now = new Date();
+          clock.textContent = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+          setTimeout(tick, 60000 - (now.getSeconds() * 1000 + now.getMilliseconds()) + 20);
+        };
+        tick();
+      }
+
+      // the bar takes the colour of the world under it: a 1 px line across the middle of the bar
+      // decides which top-level section is beneath it. A section is the camera world (dark) when it
+      // says so (data-sx-surface="dark") or is an ink section (.section--ink, .on-ink); paper when it
+      // says "light". A photo band (the hero) or an unmarked section is judged by its classes and
+      // its text colour. Surfaces nest (the dashboard: a wrapper, then its ink band and its paper
+      // board), so the innermost one under the line decides.
+      const surfaces = [...new Set(document.querySelectorAll<HTMLElement>('main > *, main section, main [data-sx-surface], .site-footer'))];
+      const lum = (c: string) => { const [r = 0, g = 0, b = 0] = (c.match(/[\d.]+/g) ?? []).map(Number); return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255; };
+      const isDark = (el: HTMLElement) => {
+        const s = el.dataset.sxSurface;
+        if (s === 'dark') return true;
+        if (s === 'light') return false;
+        return el.matches('.section--ink, .on-ink, .site-footer') || lum(getComputedStyle(el).color) > 0.6;
+      };
+      const under = new Set<HTMLElement>();
+      let io: IntersectionObserver | undefined;
+      const watchSurface = () => {
+        io?.disconnect();
+        under.clear();
+        if (!surfaces.length || !('IntersectionObserver' in window)) return;
+        const mid = 31;
+        io = new IntersectionObserver((entries) => {
+          for (const e of entries) {
+            if (e.isIntersecting) under.add(e.target as HTMLElement);
+            else under.delete(e.target as HTMLElement);
+          }
+          const inner = [...under].filter((a) => ![...under].some((b) => b !== a && a.contains(b)));
+          const el = inner[inner.length - 1];
+          if (el) header.dataset.surface = isDark(el) ? 'dark' : 'light';
+        }, { rootMargin: `-${mid}px 0px -${Math.max(0, innerHeight - mid - 1)}px 0px` });
+        for (const s of surfaces) io.observe(s);
+      };
+      watchSurface();
+      let resizeT = 0;
+      addEventListener('resize', () => { clearTimeout(resizeT); resizeT = window.setTimeout(watchSurface, 150); }, { passive: true });
 
       // mobile menu: a disclosure; Escape and outside clicks close it, focus returns
       const menuBtn = document.querySelector<HTMLButtonElement>('.menu-btn')!;
@@ -233,6 +317,7 @@ const graph = {
       const setMenu = (open: boolean, refocus = false) => {
         panel.hidden = !open;
         menuBtn.setAttribute('aria-expanded', String(open));
+        header.classList.toggle('is-open', open);
         if (open) panel.querySelector('a')?.focus();
         else if (refocus) menuBtn.focus();
       };
@@ -256,20 +341,43 @@ const graph = {
         if (!panel.hidden && !panel.contains(t) && !menuBtn.contains(t)) setMenu(false);
       });
 
-      // reveal: show whatever is in or above the viewport now, the rest as it arrives
+      // in-page anchors glide (and jump under reduced motion). Only here: a global scroll-behavior:
+      // smooth made every scripted scroll crawl, so capture tools missed content (jury, 2026-12-02)
+      const still = matchMedia('(prefers-reduced-motion: reduce)');
+      document.addEventListener('click', (e) => {
+        if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        // a link followed from the keyboard (the skip link, Tab + Enter) keeps the browser's own jump,
+        // which also moves focus and the Tab starting point to the target; pointer clicks glide
+        if (e.detail === 0) return;
+        const a = (e.target as Element | null)?.closest?.('a[href*="#"]') as HTMLAnchorElement | null;
+        if (!a) return;
+        const to = new URL(a.href, location.href);
+        if (to.pathname !== location.pathname || to.search !== location.search || to.hash.length < 2) return;
+        const target = document.getElementById(decodeURIComponent(to.hash.slice(1)));
+        if (!target) return;
+        e.preventDefault();
+        if (location.hash !== to.hash) history.pushState(null, '', to.hash);
+        target.scrollIntoView({ behavior: still.matches ? 'auto' : 'smooth', block: 'start' });
+      });
+
+      // reveal: settle whatever is in or above the viewport now, the rest as it arrives
       if (root.classList.contains('js-fade')) {
         root.classList.add('reveal-ready');
-        const items = [...document.querySelectorAll<HTMLElement>('.reveal')];
-        const io = new IntersectionObserver((entries) => {
+        const items = [...document.querySelectorAll<HTMLElement>('.reveal, .reveal-lines')];
+        const reveal = new IntersectionObserver((entries) => {
           for (const entry of entries) {
-            if (entry.isIntersecting) { entry.target.classList.add('is-in'); io.unobserve(entry.target); }
+            if (entry.isIntersecting) { entry.target.classList.add('is-in'); reveal.unobserve(entry.target); }
           }
         }, { threshold: 0.12, rootMargin: '0px 0px -40px 0px' });
         for (const el of items) {
           if (el.getBoundingClientRect().top < innerHeight) el.classList.add('is-in');
-          else io.observe(el);
+          else reveal.observe(el);
         }
       }
+
+      // the detection cursor and the magnetic primary pills (fine pointers, motion allowed)
+      startCursor();
+      startMagnets();
     </script>
   </body>
 </html>
