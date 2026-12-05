@@ -372,7 +372,7 @@ test('nav: anchors land below the header, aria-current, skip link, mobile menu',
   if (!mobile) {
     t.check(await visible(page, '.nav-links'), 'desktop nav links visible');
     t.check(!(await visible(page, '.menu-btn')), 'menu button hidden on desktop');
-    for (const label of ['Capabilities', 'How it works', 'Results', 'Privacy']) {
+    for (const label of ['How it works', 'Results', 'Capabilities', 'Privacy']) {
       await page.goto(url(''), { waitUntil: 'load' });
       const a = page.locator('.nav-links a', { hasText: label });
       const hash = new URL(await a.evaluate((el) => el.href)).hash;
@@ -395,7 +395,8 @@ test('nav: anchors land below the header, aria-current, skip link, mobile menu',
   t.check(await visible(page, '#menu-panel'), 'menu panel shows');
   t.eq(await page.evaluate(() => document.activeElement?.closest('#menu-panel') !== null), true, 'focus moves into the menu');
   t.eq(await page.$$eval('#menu-panel a', (as) => as.map((a) => a.textContent.trim())),
-    ['Capabilities', 'How it works', 'Results', 'Privacy', 'Dashboard', 'Get started', 'Setup check', 'Source on GitHub'], 'menu items');
+    // in the landing page's own order (2026-12-05: the film is How it works, then Results, then Capabilities)
+    ['How it works', 'Results', 'Capabilities', 'Privacy', 'Dashboard', 'Get started', 'Setup check', 'Source on GitHub'], 'menu items');
 
   // Layout.astro: "Escape and outside clicks close it, focus returns"
   await page.keyboard.press('Escape');
@@ -454,46 +455,43 @@ test('overflow: nothing wider than the viewport, nothing clipped', async (t) => 
   }
 });
 
-test('hero: the first screen holds the button; every act keeps its picture outside the film', async (t) => {
+test('hero: the first screen holds one button and the live view; every act of the film keeps its picture outside it', async (t) => {
   const page = await t.page();
   await page.goto(url(''), { waitUntil: 'load' });
   await sleep(1500);
   const first = await page.evaluate(() => ({
-    cta: document.querySelector('.hs__ctas .btn').getBoundingClientRect().bottom,
+    cta: document.querySelector('.live__ctas .btn').getBoundingClientRect().bottom,
+    // the hero is the product working (2026-12-05): its stage starts in the first screen
+    stage: document.querySelector('.live--hero [data-frame]').getBoundingClientRect().top,
     vh: innerHeight,
     h1: document.querySelector('#hero-title').textContent.replace(/\s+/g, ' ').trim(),
   }));
   t.check(first.cta <= first.vh, `the main button is in the first screen (its bottom at ${Math.round(first.cta)} of ${first.vh})`);
+  t.check(first.stage < first.vh * 0.75, `the live view starts in the first screen (its top at ${Math.round(first.stage)} of ${first.vh})`);
   t.eq(first.h1, 'It writes down what happened, not what it saw.', 'the headline reads as one sentence, spaces included');
+  // one button per screen: at the top the header's sample button steps aside for the hero's
+  const twin = await page.evaluate(() => getComputedStyle(document.querySelector('.nav-cta')).visibility);
+  t.eq(twin, 'hidden', "the header's sample button steps aside while the hero's is on screen");
 
   if (!PROJECTS[t.project].mobile) {
-    // wide screens with motion: the pinned film plays only while the reader is inside the hero;
+    // wide screens with motion: the pinned film (How it works, two acts, right after the hero) plays only while the reader is inside it;
     // above it and after it the stills stand in, so a full-page capture keeps every act's picture
     // (the pinned stage is only rastered inside the viewport)
     const state = () => page.evaluate(() => {
       const vis = (s) => getComputedStyle(document.querySelector(s)).visibility;
-      return { live: document.querySelector('.hs').classList.contains('is-live'), stage: vis('.hs__stage'), act1: vis('.hs__panel--1'), act3: vis('.hs__act--3 .hs__panel') };
+      return { live: document.querySelector('.hs').classList.contains('is-live'), stage: vis('.hs__stage'), act1: vis('.hs__panel--1'), act2: vis('.hs__act--2 .hs__panel') };
     });
     let s = await state();
-    t.check(!s.live && s.stage === 'hidden' && s.act1 === 'visible' && s.act3 === 'visible', `at the top the stills stand in (${JSON.stringify(s)})`);
+    t.check(!s.live && s.stage === 'hidden' && s.act1 === 'visible' && s.act2 === 'visible', `at the top the stills stand in (${JSON.stringify(s)})`);
     await page.evaluate(() => { const a = document.querySelector('.hs__act--2'); scrollTo(0, a.getBoundingClientRect().top + scrollY + a.offsetHeight / 2 - innerHeight / 2); });
     await sleep(500);
     s = await state();
-    t.check(s.live && s.stage === 'visible' && s.act1 === 'hidden' && s.act3 === 'hidden', `inside the hero the pinned film plays (${JSON.stringify(s)})`);
+    t.check(s.live && s.stage === 'visible' && s.act1 === 'hidden' && s.act2 === 'hidden', `inside the film the pinned stage plays (${JSON.stringify(s)})`);
     await page.evaluate(() => scrollTo(0, document.getElementById('log').getBoundingClientRect().top + scrollY + 200));
     await sleep(500);
     s = await state();
-    t.check(!s.live && s.stage === 'hidden' && s.act3 === 'visible', `after the hero the stills stand in again (${JSON.stringify(s)})`);
+    t.check(!s.live && s.stage === 'hidden' && s.act2 === 'visible', `after the film the stills stand in again (${JSON.stringify(s)})`);
   }
-
-  // act 3's receipt, as a still, sits inside its frame (a translate meant for the pinned stage once
-  // survived the minifier and pushed it half its width off-screen)
-  const r = await page.evaluate(() => {
-    const s = document.querySelector('.sv--s3 .sv__strip').getBoundingClientRect();
-    const f = document.querySelector('.sv--s3 .sv__view').getBoundingClientRect();
-    return { s: [s.left, s.right].map(Math.round), f: [f.left, f.right].map(Math.round) };
-  });
-  t.check(r.s[0] >= r.f[0] - 1 && r.s[1] <= r.f[1] + 1, `act 3's receipt sits inside its frame (receipt ${r.s.join('–')}, frame ${r.f.join('–')})`);
 });
 
 test('capabilities: seven in one place, each with its row, its honest status and its limits', async (t) => {

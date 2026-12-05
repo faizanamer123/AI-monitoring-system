@@ -1151,3 +1151,62 @@ def test_without_moments_or_conversations_the_live_view_shows_neither():
     rules, rows = run(frozenset())
     assert rows and rows[0]["moment"] is None and rows[0]["with"] == []
     assert rules.talking == {}
+
+
+# ------------------------------------------------------------------ the drawn frame (--save-video, --show)
+
+def _person_filling_frame(h, w):
+    from office.perception import Person
+    kp = np.zeros((17, 3), dtype=np.float32)
+    return Person(track_id=1, box=(int(w * 0.4), 0, int(w * 0.6), h - 1), score=0.9, keypoints=kp)
+
+
+def test_draw_label_stays_inside_a_frame_the_person_fills():
+    """Someone filling the frame top to bottom: the label goes just inside the box's top edge,
+    not above the picture where nothing would show."""
+    from office_monitor import COLORS, draw
+    h, w = 1080, 1920
+    frame = np.zeros((h, w, 3), dtype=np.uint8)
+    p = _person_filling_frame(h, w)
+    draw(frame, [p], {1: SITTING}, {}, [], blur=False)
+    x1 = p.box[0]
+    strip = frame[2:20, x1 + 6:x1 + 60]
+    assert (strip == np.array(COLORS[SITTING], dtype=np.uint8)).all(axis=2).any(), "the label's fill is inside the frame"
+
+
+def test_draw_label_grows_with_the_frame():
+    """A 1080p frame's label is about twice a 540p frame's, so it reads the same once scaled."""
+    from office_monitor import label_box
+    small = label_box(np.zeros((540, 960, 3), np.uint8), "P1 sitting", 100, 200, (0, 200, 0), 0.45, 1)
+    big = label_box(np.zeros((1080, 1920, 3), np.uint8), "P1 sitting", 200, 400, (0, 200, 0), 0.9, 2)
+    assert 1.7 < (big[3] - big[1]) / (small[3] - small[1]) < 2.3
+    assert 1.7 < (big[2] - big[0]) / (small[2] - small[0]) < 2.3
+
+
+def test_draw_label_never_runs_off_the_right_edge():
+    from office_monitor import label_box
+    frame = np.zeros((540, 960, 3), np.uint8)
+    x1, y1, x2, y2 = label_box(frame, "P7 walking | in conversation with P2", 940, 300, (0, 140, 255), 0.45, 1)
+    assert x2 <= 960 and x1 >= 0 and y1 >= 0
+
+
+def test_draw_overlapping_things_print_one_label():
+    """Two detections of one phone: two boxes, but one "cell phone" label, not two printed over
+    each other. A different thing at the same place keeps its own label."""
+    from office_monitor import label_box
+    frame = np.zeros((1080, 1920, 3), np.uint8)
+    shown = []
+    assert label_box(frame, "cell phone", 500, 500, (0, 220, 255), 0.7, 2, shown) is not None
+    assert label_box(frame, "cell phone", 508, 506, (0, 220, 255), 0.7, 2, shown) is None
+    assert label_box(frame, "cell phone", 900, 500, (0, 220, 255), 0.7, 2, shown) is not None
+    assert label_box(frame, "laptop", 500, 500, (0, 220, 255), 0.7, 2, []) is not None
+    assert len(shown) == 2
+
+
+def test_draw_keeps_both_boxes_of_overlapping_things():
+    from office_monitor import draw
+    frame = np.zeros((1080, 1920, 3), np.uint8)
+    things = [Thing("cell phone", (500, 500, 600, 700), 0.8), Thing("cell phone", (510, 520, 590, 690), 0.6)]
+    draw(frame, [], {}, {}, things, blur=False)
+    yellow = (frame == np.array((0, 220, 255), np.uint8)).all(axis=2)
+    assert yellow[600, 500] and yellow[600, 510], "both boxes' left edges are drawn"

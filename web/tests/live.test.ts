@@ -100,6 +100,7 @@ test('live counts leave out ids the monitor has not confirmed', () => {
 });
 
 test('the simulated live view stays in frame and follows the rules', () => {
+  let talking = 0, samples = 0;
   for (let s = 0; s < 96; s += 0.5) {
     const live = simulatedLive(s);
     for (const p of live.people) {
@@ -109,9 +110,16 @@ test('the simulated live view stays in frame and follows the rules', () => {
       if (p.activity === 'working') assert.equal(p.posture, 'sitting', 'working needs a seat');
     }
     const counts = countsOf(live);
-    assert.equal(counts.conversations, 1);
+    // one pair talks, except while P5 has walked off to the back of the room (the story's second
+    // half): never two conversations at once, and the loop starts and ends with the pair talking
+    assert.ok(counts.conversations <= 1, `one conversation at most (${s} s)`);
+    talking += counts.conversations;
+    samples++;
     assert.ok(counts.inView >= 4);
   }
+  assert.equal(countsOf(simulatedLive(0)).conversations, 1, 'the pair talks as the loop starts');
+  assert.equal(countsOf(simulatedLive(95.5)).conversations, 1, 'and as it ends, so it wraps');
+  assert.ok(talking >= 0.75 * samples, `the pair talks most of the loop (${talking} of ${samples} half-seconds)`);
   assert.ok([0, 5, 10].some((s) => simulatedLive(s).people.some((p) => p.posture === 'walking')));
 });
 

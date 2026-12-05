@@ -21,10 +21,13 @@ import {
 } from '../lib/events';
 import { SAMPLE_SESSION, sampleEvents } from '../lib/sample';
 import { CHECKIN, TALKING } from '../data/facts';
-import { countsOf, parseLive, simulatedLive, type LivePerson, type LiveSource } from '../lib/live';
+import { countsOf, parseLive, simulatedLive, simulatedStates, type LivePerson, type LiveSource } from '../lib/live';
 import {
   attendanceOf, dayOf, fromCheckinRows, isCheckinsCsv, parseCheckinsCsv, sampleCheckins, type Checkin,
 } from '../lib/checkins';
+import { LOOP, ROWS } from '../lib/sim/story';
+import { latest, lineOf, markOf, type Line } from '../components/proof/log';
+import { Printer } from '../components/proof/printer';
 import { LiveStage } from './liveStage';
 
 type Origin = 'none' | 'live' | 'file' | 'sample';
@@ -888,7 +891,7 @@ function renderCounted(slice: Slice) {
       ? `${moments.enter} arrivals and ${moments.exit} departures were logged, through a marked door or the edge of the picture.`
       : 'None were logged in this run. On a live camera they are counted only once the doors are marked.'],
     ['Activities', kinds.has('activity')
-      ? 'Phone use and calls were tested on public video. Computer work (seated with a computer within reach) has not been tested yet, so treat its time as a guide.'
+      ? 'Phone use and calls were tested on public video. Computer work (seated with a computer at their hands) has not been tested yet, so treat its time as a guide.'
       : 'No activity was logged in this run.'],
     ['Conversations', kinds.has('conversation')
       ? `Two people ${TALKING.rule} count as in conversation. There is no sound, so it never knows who is speaking. On public test video, ${Math.round(TALKING.p * 100)}% of the time it named was really talking, and it found ${Math.round(TALKING.r * 100)}% of all talking time.`
@@ -1401,13 +1404,15 @@ const nowVisible = () => state.origin === 'sample' || (state.origin === 'live' &
 const nowFrozen = () => state.now.paused || (state.origin === 'live' && state.live.paused);
 
 /** The source the live view shows: the camera picked, else the first fresh one. */
+/** The sample's clock (s): under reduced motion it moves once a second instead of gliding; a pause
+ *  stops it, and it carries on from the same moment afterwards. */
+function simTime(at: number) {
+  const t = ((state.now.paused ? pausedSince : at) - simStart) / 1000;
+  return reduceMotion() ? Math.floor(t) : t;
+}
+
 function nowSource(at = performance.now()): LiveSource | null {
-  if (state.origin === 'sample') {
-    // under reduced motion the simulation moves once a second instead of gliding; a pause stops
-    // its clock, and it carries on from the same moment afterwards
-    const t = ((state.now.paused ? pausedSince : at) - simStart) / 1000;
-    return simulatedLive(reduceMotion() ? Math.floor(t) : t);
-  }
+  if (state.origin === 'sample') return simulatedLive(simTime(at));
   const list = state.now.sources;
   return list.find((x) => x.source === state.now.pick) ?? list[0] ?? null;
 }
@@ -1518,6 +1523,17 @@ function renderNow(src: LiveSource | null) {
   // the camera id is data (Fira Code); the words around it are not
   $('#now-meta').replaceChildren(el('span', { class: 'mono' }, src.source), document.createTextNode(meta.slice(src.source.length)));
   $('#now-chip').textContent = { sample: 'Simulated', live: video ? 'Video' : 'Live', stale: 'No update', stopped: finished ? 'Finished' : 'Stopped' }[mode];
+  // the simulated people move with captured human motion: its credit sits beside "Simulated"
+  const caption = $('#now-caption');
+  const kind = mode === 'sample' ? 'sample' : 'monitor';
+  if (caption.dataset.kind !== kind) {
+    caption.dataset.kind = kind;
+    if (kind === 'sample') {
+      caption.replaceChildren('People posed from their body points in 3D. No image reaches this page. Motion from the ',
+        el('a', { href: 'https://mocap.cs.cmu.edu/', target: '_blank', rel: 'noopener' }, 'CMU Graphics Lab Motion Capture Database'),
+        '; 3D people by Quaternius (CC0).');
+    } else caption.replaceChildren('Stick figures drawn from body points. No image reaches this page.');
+  }
   const idle = $('#now-idle');
   idle.hidden = mode === 'live' || mode === 'sample' ? counts.inView + counts.arriving > 0 : false;
   const last = new Date(Date.now() - age * 1000);
@@ -1728,6 +1744,32 @@ function placeCard(now: number) {
   card.style.transform = `translate(${Math.round(best[0])}px, ${Math.round(best[1])}px)`;
 }
 
+/** The sample in 3D (stage3d.ts) under the stage: loaded the first time the sample is drawn, where
+ *  WebGL works and the reader has not asked to save data. Real monitor data stays 2D. */
+let room3d: import('./stage3d').Room3D | null = null;
+let room3dTried = false;
+function prep3d() {
+  if (!stage) return;
+  const gl = $<HTMLCanvasElement>('#now-gl');
+  const sample = state.origin === 'sample';
+  if (sample && !room3dTried) {
+    room3dTried = true;
+    let ok = false;
+    try { const c = document.createElement('canvas'); ok = !!(c.getContext('webgl2') ?? c.getContext('webgl')); } catch { ok = false; }
+    const saving = !!(navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
+    if (ok && !saving) {
+      import('./stage3d').then((m) => m.Room3D.load(gl)).then((r) => { room3d = r; stageLoop(); }, () => { /* the 2D figures stay */ });
+    }
+  }
+  const use = sample && !!room3d;
+  stage.external = use;
+  gl.hidden = !use;
+}
+/** after the stage has drawn (its mapping is this frame's): the room under it */
+function render3d(at: number) {
+  if (stage?.external && room3d && stageSrc) room3d.render(simTime(at), simTime(at), stageSrc, stage.mapping(), stage.focus, at, reduceMotion());
+}
+
 /** Draw while the panel is on screen and the tab is visible; the sample is computed per frame. */
 function stageLoop() {
   cancelAnimationFrame(stageRaf);
@@ -1735,7 +1777,9 @@ function stageLoop() {
   if (nowFrozen()) {
     // paused: the last frame stays (drawn again only to fit a new size), nothing moves
     const at = frozenAt || performance.now();
+    prep3d();
     stage.draw(at);
+    render3d(at);
     placeCard(at);
     return;
   }
@@ -1747,7 +1791,9 @@ function stageLoop() {
     const key = src ? countsKey(src) : '';
     if (key !== sideKey || t - sideAt > 500) { sideAt = t; sideKey = key; renderNow(src); }
   }
+  prep3d();
   stage.draw(t);
+  render3d(t);
   placeCard(t);
   stageRaf = requestAnimationFrame(stageLoop);
 }
@@ -2770,66 +2816,71 @@ function showTab(tab: Tab, focus: boolean, scroll = focus) {
   markSection();
 }
 
-/* ------------------------------------------------------------------ the tape: what Right now saw change, as rows */
+/* ------------------------------------------------------------------ the tape: the log's newest rows beside the stage */
 
-interface TapeRow { t: string; id: number; g: string; moment: boolean; text: string }
-const TAPE_ROWS = 14;
-let tapeSeen: Map<number, { confirmed: boolean; moment: string | null; talking: boolean }> | null = null;
+/** Right now's strip of paper: the newest rows the log kept for the camera the stage shows, printed
+ *  on top as they are written, in the event log's own words (describe). The sample prints the rows
+ *  the monitor's rules write for the simulated story (ROWS in lib/sim/story.ts) on the stage's own
+ *  clock; a live run prints the log's rows for this camera's run, as they arrive. Rows sit at fixed
+ *  places and move by transform only (components/proof/printer.ts): printing never shifts the page. */
+const TAPE_ROWS = 5;
+let tape: Printer | null = null;
 let tapeSource = '';
+let tapeKey = '';
+/** the simulated sample's time into its run at story second 0 (the stage shows src.t = this + t) */
+let sampleT0: number | null = null;
 
 function resetTape() {
-  tapeSeen = null;
+  tape = null;
   tapeSource = '';
+  tapeKey = '';
   $('#now-tape').replaceChildren();
 }
 
-/** The time a tape row is stamped with: the clock for a live camera, time into the video otherwise. */
-function tapeTime(src: LiveSource) {
-  if (state.origin === 'live' && src.camera) {
-    const d = new Date(Date.now() - src.age * 1000);
-    return `${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())}`;
-  }
-  return src.t !== null ? clock(src.t) : '';
+/** A live row's time as the log shows it: clock time for a live webcam run, else time into the video. */
+function tapeClock(e: MonitorEvent) {
+  const start = state.timeMode === 'clock' && isLiveSource(e.source) ? sessionDate(e.session) : null;
+  if (!start) return clock(e.start);
+  const d = new Date(start.getTime() + e.start * 1000);
+  return `${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())}`;
 }
 
-/** Compare this snapshot with the last one and print what changed: someone came into view or left
- *  it, sat down or stood up (the monitor's moment, in amber), started a conversation, or was
- *  counted. The first look prints who is already there. Nothing here is the log itself. */
+/** The rows to show, newest first: the sample story's up to the moment the stage shows, or the live
+ *  log's newest for this camera (its rows arrive in write order, so the newest are at the end). */
+function tapeLines(src: LiveSource): Line[] {
+  if (state.origin === 'sample') {
+    sampleT0 ??= simulatedStates(0).t ?? 0;
+    const t = (src.t ?? sampleT0) - sampleT0;
+    return latest(ROWS, LOOP, t, TAPE_ROWS).map((w) => ({ ...lineOf(w, LOOP, sampleT0!), words: describe(w.row as unknown as MonitorEvent) }));
+  }
+  const out: Line[] = [];
+  for (let i = state.events.length - 1; i >= 0 && out.length < TAPE_ROWS; i--) {
+    const e = state.events[i];
+    if (e.source !== src.source || (src.session && e.session !== src.session)) continue;
+    out.push({ key: `e${e.id}`, time: tapeClock(e), person: e.person, words: describe(e), length: e.end > e.start ? span(e.duration) : '', mark: markOf(e), moment: e.kind === 'change' });
+  }
+  return out;
+}
+
 function updateTape(src: LiveSource) {
-  if (src.source !== tapeSource) { resetTape(); tapeSource = src.source; }
-  const time = tapeTime(src);
-  const rows: TapeRow[] = [];
-  const add = (id: number, g: string, text: string, moment = false) => rows.push({ t: time, id, g, moment, text });
-  const ids = new Set(src.people.map((p) => p.id));
-  const talk = (p: LivePerson) => p.with.filter((i) => i > p.id && ids.has(i)).map((i) => `P${i}`).join(', ');
-  if (!tapeSeen) {
-    for (const p of [...src.people].sort((a, b) => a.id - b.id)) {
-      const with_ = talk(p);
-      add(p.id, '●', p.confirmed ? `in view, ${(p.posture ? label(p.posture) : 'posture unclear').toLowerCase()}${with_ ? `, talking with ${with_}` : ''}` : 'just came into view');
-    }
-  } else {
-    for (const p of src.people) {
-      const was = tapeSeen.get(p.id);
-      if (!was) { add(p.id, '▸', 'came into view'); continue; }
-      if (p.confirmed && !was.confirmed) add(p.id, '■', 'now counted');
-      if (p.moment && p.moment !== was.moment) add(p.id, p.moment === 'sit down' ? '▼' : '▲', p.moment === 'sit down' ? 'sat down' : 'stood up', true);
-      const with_ = talk(p);
-      if (with_ && !was.talking) add(p.id, '●●', `in conversation with ${with_}`);
-    }
-    for (const id of tapeSeen.keys()) if (!ids.has(id)) add(id, '◂', 'left view');
-  }
-  tapeSeen = new Map(src.people.map((p) => [p.id, { confirmed: p.confirmed, moment: p.moment, talking: !!talk(p) }]));
-  if (!rows.length) return;
+  const lines = tapeLines(src);
+  const key = `${src.source}|${lines.map((l) => `${l.key}:${l.time}`).join('|')}`;
+  if (key === tapeKey) return;
   const list = $('#now-tape');
-  // the newest row prints at the top
-  for (const r of rows.reverse()) {
-    const li = el('li', { class: 'tape__row is-new' });
-    li.append(el('span', { class: 'tape__t' }, r.t), el('span', { class: 'tape__id' }, `P${r.id}`),
-      el('span', { class: `tape__g${r.moment ? ' is-moment' : ''}`, 'aria-hidden': 'true' }, r.g), el('span', { class: 'tape__w' }, r.text));
-    list.prepend(li);
-  }
-  while (list.childElementCount > TAPE_ROWS) list.lastElementChild!.remove();
-  window.setTimeout(() => { for (const li of list.querySelectorAll('.is-new')) li.classList.remove('is-new'); }, 900);
+  tape ??= new Printer(list, { max: TAPE_ROWS, motion: () => !reduceMotion() });
+  // new rows on top of the ones already printed print in; anything else (another camera, a pause
+  // that moved the clock, a reload) is laid out again at once
+  const have = tape.keys;
+  const fresh = lines.filter((l) => !have.includes(l.key));
+  const onTop = src.source === tapeSource && have.length > 0 && fresh.length > 0
+    && lines.slice(fresh.length).every((l, i) => l.key === have[i]);
+  if (onTop) tape.print(fresh); else tape.reset(lines);
+  // the time column fits the longest time (a clock time has seconds)
+  const tw = `${Math.max(5, ...lines.map((l) => l.time.length))}ch`;
+  if (list.style.getPropertyValue('--tw') !== tw) list.style.setProperty('--tw', tw);
+  $('#now-tape-cam').textContent = src.source;
+  tapeSource = src.source;
+  tapeKey = key;
 }
 
 /* ------------------------------------------------------------------ data in */

@@ -182,3 +182,130 @@ are distilled into SITE_STANDARDS.md.
   section got an entrance built from what it shows instead of one fade. **Standing lesson:**
   anything that moves while a page starts is a transform or opacity; clip-path and SVG stroke
   animations freeze while the page's scripts run (measured, Chromium 147).
+- 2026-12-03: "update the website facts" (after merging the colleague's seven backend commits) →
+  each MEVA figure in `facts.ts` now carries the commit that measured it:
+  - phone use 0.53 (597150f, YOLO11s as the object model);
+  - sit down / stand up 0.364 (993b014);
+  - enter / exit 0.49 (d86f4b5, unchanged since);
+  - calls as measured together at d86f4b5 (5 of 40, 19 false alarms), with the later run's 8
+    false alarms said beside them, since that run did not report the calls found.
+
+  The object model is YOLO11s. The computer-work, calls, phone-use and posture texts follow the
+  rules now in the code: the computer must be at the hands, a conversation replaces working,
+  calls use 0.3 / 0.5, a surer phone is asked in a conversation, and people sitting towards the
+  camera are read from their short thighs. **Standing lesson:** a score that spans several
+  commits names each one; two counts measured together are never split across runs.
+- 2026-12-04: "improve this design properly it dont look good right now" (a screenshot of the
+  hero's act 2, "It sees stick figures") → the act-2 blur made the photo a murky smear, and the
+  white skeletons floated on it with nothing to read them against. Act 2 now turns the same photo
+  into a navy night copy (one fixed colour filter on its own layer, faded in by opacity). The room
+  stays readable and each skeleton sits on its person, drawn in its posture colour. The blur is
+  kept only for the arrival's focus pull. **Standing lesson:** what the model sees reads only
+  against what it saw; keep the subject visible under any overlay that explains it.
+- 2026-12-04: "make simulations 10/10 research more on it to make it better" (the stick figures of
+  the dashboard's sample Right now and the landing's teaser) → the people now move with real human
+  motion from the CMU Graphics Lab Motion Capture Database (nine trials, converted to COCO-17
+  tracks, about 15 KB gzipped), seen through one camera matched to the drawn floor and reported
+  the way the monitor reports them: per-point confidence and jitter, the tracker's boxes, and
+  labels with the monitor's own delays. The walk plants its feet, the pair in conversation face
+  each other and gesture, P2 stands up for a call and paces, and the renderer draws lighter
+  tapered limbs, depth order, onion skins on a sit down or stand up, and a floor trail while
+  walking. **Standing lesson:** a simulated sample may only show what the monitor would say about
+  the same points. `web/scripts/sample_rules.py` replays the real rules over it (100% agreement on
+  every label, 2026-12-04); run it after any rule change in office/.
+- 2026-12-04: "make a new phase of redesign i dont like these simulations it is same ... search over
+  the internet how to place simulations and how to make good simulations properly with good ui ux
+  visuals effects" → three web research reports (how people-sensing products show a live view,
+  where and how a simulation should sit on a page, and rendering techniques with measured costs),
+  then three rendered directions from the same simulation. The owner chose **A, "Lit room"**
+  (paper-white solid figures in a dimmed room, the posture said on the floor as a coloured light and
+  ring, amber floor pulses for moments) and **"Stage + live log"** (an ink stage with chapters and
+  Play / Pause / Previous / Next, beside a paper log that prints each row the moment the monitor
+  writes it, one moment at a time, the moment's chip flying into the log). The log's rows are baked
+  from `office_monitor.Rules` run over the sample's own frames (`web/scripts/sample_rules.py --bake`),
+  and a fourth story beat (P5 steps away from the conversation and comes back) fills the quiet half.
+  **Standing lesson:** a simulation reads as "the same" when it only moves better; the page must
+  visibly do its thesis (here: rows printing as the camera's people act).
+- 2026-12-05: "i have pull check and make accordingly" (the pull fast-forwarded to d8b399b, the
+  colleague's merge of our pushed work with two new commits) → 051d4ed and ffe61c9 add the desk
+  visit to `office/talking.py`: someone standing within 2 torso lengths of a seated person, head
+  turned to them, is in conversation (a desk-hidden "unknown" counts as seated when their head is
+  lower); the seated person keeps the usual phone limit; a desk visit replaces working only once
+  confirmed. The site now follows: `TALKING` in facts.ts is ffe61c9's final scoring of the 60 MEVA
+  test clips (precision 0.646, recall 0.365; was b7640e8's 0.62 / 0.32, whose breakdowns are kept
+  apart as `first`), its rule names the desk visit, and the computer-work, phone-use and room-tour
+  conversation texts say what it changes. The simulated sample still agrees 100% with the rules
+  (`sample_rules.py` PASS), so its story and rows stand. Python tests 610 passed (the one error is
+  the missing hand-model file, as before).
+- 2026-12-05: "now rate the website" → about 7.5/10 (from the jury's 2/10): strong concept, type and
+  engineering; held back by the best visual sitting mid-page, leftover template habits (small caps
+  labels over sections, numbered lists, a three-card band), the AI-photo look and some repetition.
+  Then "continue" → the live preview moved up to third place (straight after "A whole morning"), so
+  the product working comes two screens earlier; the small labels went from every landing section
+  (hero acts "02 What it sees" / "03 What it keeps", The dashboard, Results, Privacy, FAQ) and the
+  numbers from the privacy statements and the FAQ (the five steps of "How a picture becomes a line"
+  keep theirs: they are a sequence); "Three ways in" became one closing line, one button and two
+  links (Closing.astro); the menu follows the new order. Landing: 768 -> 722 words, 10,595 ->
+  10,324 px at 1440. **Standing rule:** no label above a section and no numbering unless the order
+  is the content; a page ends by asking for one thing.
+- 2026-12-05: "yes do" (to making the first screen the product working) → the landing's hero is
+  now the live view: the headline "It writes down what happened, not what it saw.", one sentence
+  and one button ("Explore with sample data") stand over the Lit-room stage and its printing log,
+  with the chapters and controls (DashboardTeaser, hero form; Get started stays in the menu and at
+  the end). The stage is sized by the screen's height, so the whole of it is in the first screen
+  from 1280 × 720 to 1920 × 1080 and on phones. The photo film that was the hero ("It starts with a
+  picture." → "It sees stick figures." → "That's all it keeps.") follows "A whole morning" as the
+  explainer, re-measuring when the page above it grows; the separate preview section is gone (each
+  thing once). public/og.jpg was re-rendered from the new first screen. **Standing rule:** the first
+  screen shows the product working; a screen asks for one thing.
+- 2026-12-05: "you can use sketchfab models to use in website for simulation", then "yes do what best
+  for website" (to merging "It starts with a picture" and "How a picture becomes a line") →
+  - The film is now the page's one "How it works" (#how): act 1 adds "never a name", act 2 the
+    phones and computers found near people, act 3 "Plain rules turn all that into rows". "How a
+    picture becomes a line" (HowItWorks.astro, four generated photos) left the landing; the file is
+    kept, unused. Order: hero, A whole morning, How it works, Results, Seven things, FAQ, Privacy,
+    the closing (ink and paper alternate; the menu follows). Landing: 722 -> 671 words, 10,200 ->
+    9,281 px at 1440.
+  - Sketchfab: not used, for now. The office models that may be downloaded are 20-130 MB each (one
+    1.1 GB) and need a Sketchfab login or API token to download; licences vary per model (CC-BY
+    needs a credit, many are not free); a 3D engine would add about 130 KB and a slow first frame to
+    the landing; and a furnished 3D room would show furniture the monitor never sees, beside a
+    sample that must not show more than the product. The Lit-room 2D stage stays. If wanted later:
+    a few CC0 / CC-BY models the owner downloads, optimised to well under 1 MB, behind the 2D first
+    frame.
+- 2026-12-05: "make sure on landing page things dont repeat i think many sections are same review
+  this" → an audit of the landing's built text found five repeats, now each said once:
+  - **a log of rows** was shown four times: the film's third act (figures flying into a 4-row
+    example log) is gone; the hero prints the live log, "A whole morning" is what it keeps over hours.
+  - **"the picture is not kept"** appeared six times: now the headline ("not what it saw") and
+    Privacy, plus the morning's own ending ("The picture is gone. The rows stay."). The morning's
+    caption became the bridge "Plain rules turn what it sees into rows."; the footer line ("A list
+    of what happened, not a recording of it.") became "Roomlog".
+  - **"a number, never a name"** (film and Privacy) and **"a webcam or a recorded video"** (hero,
+    film, footer): each kept in one place (Privacy; the hero).
+  - **the sample button**: the header's copy steps aside while the hero's or the closing's own is
+    on screen.
+  - **the FAQ** asked three things the page answers above (who someone is, the door check-in:
+    Privacy; accuracy: Results); it now asks only what no section answers (sitting and on a call
+    at once, several cameras, hardware, commercial use).
+  Order: hero, How it works (the film, two acts, straight after the hero: the camera world first),
+  A whole morning (what it keeps), Results, Seven things, FAQ, Privacy, the closing. Landing: 671 ->
+  about 600 words, 9,281 -> 8,561 px at 1440. **Standing rule:** each idea has one home on the page;
+  before adding a sentence, search the page for it.
+
+## 2026-12-06
+- "can you replace them with some other simulation that look perfectly good like some 3d models
+  lightweight that look good?" (the white capsule figures of the live view) → two prototypes on the
+  same motion (glossy mannequins built from the points; low-poly people, Quaternius CC0). The user
+  chose **low-poly people**. This supersedes the 2026-12-05 call to keep the 2D stage.
+  - `src/scripts/stage3d.ts` (three.js 0.180.0) draws the sample's room, desks, chairs and five people
+    under the 2D stage, which now only labels (`LiveStage.external`). Each rig is posed every frame
+    from the very 17 points the rules were run on (`simulatedBodies` in `scene.ts`, same clock as
+    `simulatedScene`), so the figures never show more than the log says.
+  - Hero and the dashboard's sample only; real monitor data stays 2D (the monitor sends 2D points).
+    It loads when the live view comes near (147 KB gzipped + 1.3 MB of models), keeps the built
+    picture up until ready, and falls back to the 2D figures without WebGL, on a software renderer
+    (no GPU) or with Save-Data on.
+  - Checked: 4x-CPU full scroll on a GPU p95 23.8 ms, no long tasks (software GL: the 2D figures,
+    p95 25 ms as before); gate PASS; e2e 40/40; axe 0; poster and og.jpg re-rendered from the 3D view.
+

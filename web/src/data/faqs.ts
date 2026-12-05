@@ -12,20 +12,22 @@ export type FaqPage =
 const two = (v: number) => v.toFixed(2);
 const calls = MEVA_NOW.calls;
 
+
+/** Asked on more than one page: written once, listed where they help (the landing's FAQ only
+ *  asks what no other section of the landing already answers, 2026-12-05). */
+const SITTING_AND_CALL: QA = {
+  q: 'Can a person be sitting and on a call at once?',
+  a: 'Yes. Posture and activity are separate timelines that overlap, so P3 can be sitting and on a call at the same time. Moments such as sit down or enter are single instants on top. Each person has at most one activity at a time: a call beats phone use, and phone use beats working.',
+};
+const CAMERAS: QA = {
+  q: 'Can it combine several cameras?',
+  a: 'No. Each camera or video is handled on its own. The dashboard can add cameras together or show them side by side, but it never matches a person from one camera to another. Early tuning runs counted an event when two of four cameras agreed, but the monitor itself does not combine cameras.',
+};
+
 export const FAQS: Record<FaqPage, QA[]> = {
   home: [
-    {
-      q: 'Does it recognise who someone is?',
-      a: 'Not in the room. There, each person is a number such as P3, for that video only, and P3 is not a name; someone gone for more than a few seconds gets a new one. The exception is the optional door check-in: it tries to recognise only people enrolled in it, logs anyone else as an unknown visitor, and keeps a picture of the whole view for each.',
-    },
-    {
-      q: 'What does the door check-in keep?',
-      a: 'It is optional and separate from the room monitor. For each person enrolled in it, it keeps their photos and face fingerprints in a folder outside the project, and logs their names and times. It reads every face the door camera sees large enough, and saves a picture of the whole view for each one it cannot match. The dashboard counts those pictures but never shows them.',
-    },
-    {
-      q: 'How accurate is it?',
-      a: `Far from perfect. On ${MEVA_NOW.clips} public test clips, on a scale where 1 means every event found and nothing made up, phone use scored ${two(MEVA_NOW.phone)} with the optional hand check, coming in and leaving ${two(MEVA_NOW.enterExit)}, and sitting down and standing up ${two(MEVA_NOW.sitStand)}. Calls are the weakest: ${calls.found} of ${calls.labelled} found, with ${calls.falseAlarms} false alarms. Not measured yet: how long people sit, stand or walk, and computer work.`,
-    },
+    SITTING_AND_CALL,
+    CAMERAS,
     {
       q: 'What hardware does it need?',
       a: `No graphics card is needed. The slow part is finding people: on a laptop processor that takes about ${(SPEED.laptopPose.ms / 1000).toFixed(1)} seconds per full-HD picture at the default setting. With a graphics card in the cloud it handled about ${SPEED.officeT4.fps} pictures a second, at an earlier, lighter setting. Whether it keeps up with a live webcam has not been measured. The install steps are written for Apple Silicon Macs.`,
@@ -37,13 +39,10 @@ export const FAQS: Record<FaqPage, QA[]> = {
   ],
 
   capabilities: [
+    SITTING_AND_CALL,
     {
       q: 'Which of the six are on by default?',
       a: 'All six. Posture, sit down and stand up, and enter and exit need only the pose model; the three activities also need the object detector, which runs unless you pass --objects off. Two variants are opt-in: --skeleton-model for sit down and stand up, and --hands for phones. On a live camera, enter and exit stay silent until doors are marked.',
-    },
-    {
-      q: 'Can a person be sitting and on a call at once?',
-      a: 'Yes. Posture and activity are separate timelines that overlap, so P3 can be sitting and on_call at the same time. Moments such as sit down or enter are single instants on top. Each person has at most one activity at a time: a call beats phone use, and phone use beats working.',
     },
     {
       q: 'Which ones have been measured?',
@@ -211,10 +210,7 @@ export const FAQS: Record<FaqPage, QA[]> = {
       q: 'Does it work with a live webcam?',
       a: 'Yes. It watches a webcam live and times events from the moment it starts. A live camera notes people appearing in the picture and leaving it, but logs no coming in or going out until you mark its doors with mark_zones.py and start it with --zones (stage 3). Run it with --show and press q in the window to stop; any other way loses summary.csv.',
     },
-    {
-      q: 'Can it combine several cameras?',
-      a: 'No. Each camera or video is handled on its own. The dashboard can add cameras together or show them side by side, but it never matches a person from one camera to another. Early tuning runs counted an event when two of four cameras agreed, but the monitor itself does not combine cameras.',
-    },
+    CAMERAS,
     {
       q: 'Where does the data go?',
       a: 'Into files on your computer: events.db, events.csv and summary.csv in ../results/runs/, plus live/<name>.json, who is in view right now, overwritten as it runs. No video is kept unless you ask. The event log is never sent anywhere, but Ultralytics, which runs the models, is set to send its own usage statistics, never images or events; yolo settings sync=False turns that off.',
@@ -232,6 +228,6 @@ export const FAQS: Record<FaqPage, QA[]> = {
 
 /** The FAQ shown on /get-started/ (and in its FAQPage JSON-LD and llms-full.txt). "Who can open the
  *  dashboard?" belongs here, with the flags, rather than on the plain-language landing page (R2-7).
- *  The landing keeps the five questions a client asks first (2026-12-03, jury round 2); the
- *  webcam, several-cameras and where-the-data-goes questions moved here, into the Get started group. */
+ *  The landing asks only what none of its sections answers (2026-12-05: who someone is and the door
+ *  check-in are Privacy's, accuracy is Results'); several cameras is shared with this group. */
 export const GET_STARTED_FAQ = [...FAQS['get-started'].slice(0, 7), ...FAQS['setup-check'].slice(0, 3), FAQS.privacy[3]];

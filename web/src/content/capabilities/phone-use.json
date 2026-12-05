@@ -24,8 +24,8 @@
     "Optional hand check: the project’s own hand detector, run only around people with a phone nearby."
   ],
   "stops": [
-    "On MEVA, about 6 in 10 labelled phone uses went unreported with the hand check on. Without it, this has not been re-measured.",
-    "A phone covered by the hand that holds it, or too small to spot, is not seen at all.",
+    "On MEVA, more than half of the labelled phone uses went unreported with the hand check on. Without it, this has not been re-measured.",
+    "Phones hidden in the hand or too small are missed. A conversation needs a surer phone, since gestures looked like phones, except for someone visited at their desk.",
     "The scores come from the optional search around each person. The default search of the whole picture has not been measured for phones yet.",
     "The test matched reports by kind and time, not by person, so in a crowded room one person’s report can be credited to someone else.",
     "The hand check only looks where a phone was found, so with object finding turned off it does nothing."

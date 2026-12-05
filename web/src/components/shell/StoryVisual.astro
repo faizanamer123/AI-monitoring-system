@@ -30,10 +30,9 @@ const shot = photo('hero');
 // the photo is an SVG <image> in the same viewBox as the boxes, so photo, boxes and figures line up
 // exactly in every browser; one 1536 px file for every copy (one download)
 const img = shot ? await getImage({ src: shot, width: 1536, format: 'webp', quality: 80 }) : undefined;
-// the focus pulls (the picture racks into focus as it arrives, and goes soft again in act 2 while the
-// stick figures are drawn sharp): a defocused copy of the photo over it, made here from the photo
-// itself (256 px, blurred, ~2 KB inline, no request). Only its opacity ever changes, on its own layer;
-// a CSS blur would be recomputed on every scroll frame
+// the focus pull as the picture arrives (it racks into focus): a defocused copy of the photo over it,
+// made here from the photo itself (256 px, blurred, ~2 KB inline, no request). Only its opacity ever
+// changes, on its own layer; a CSS blur would be recomputed on every frame
 const softs = ((globalThis as Record<string, unknown>).__svSoft ??= new Map()) as Map<string, string>;
 async function softOf(src: ImageMetadata | undefined) {
   const file = (src as (ImageMetadata & { fsPath?: string }) | undefined)?.fsPath;
@@ -67,6 +66,11 @@ const byId = Object.fromEntries(FIGURES.map((f) => [f.id, f]));
           {img && <image href={img.src} x="0" y="0" width={W} height="1024" preserveAspectRatio="none" />}
           <g class="sv__boxes">{FIGURES.map((f, i) => <HudBox {...f.box} part="box" i={i} />)}</g>
         </svg>
+        {img && (has.figures) && (
+          <svg class="sv__night" viewBox={VIEWBOX} preserveAspectRatio="xMaxYMid slice" aria-hidden="true" focusable="false">
+            <image href={img.src} x="0" y="0" width={W} height="1024" preserveAspectRatio="none" />
+          </svg>
+        )}
         {soft && (
           <svg class="sv__blur" viewBox={VIEWBOX} preserveAspectRatio="xMaxYMid slice" aria-hidden="true" focusable="false">
             <image href={soft} x="0" y="0" width={W} height="1024" preserveAspectRatio="none" />
@@ -113,7 +117,7 @@ const byId = Object.fromEntries(FIGURES.map((f) => [f.id, f]));
         <i class="sv__vf sv__vf--tl"></i><i class="sv__vf sv__vf--tr"></i><i class="sv__vf sv__vf--bl"></i><i class="sv__vf sv__vf--br"></i>
         <p class="sv__hud" aria-hidden="true">
           <span class="sv__cam"><i></i>camera0</span>
-          <span class="sv__acts"><b class="sv__act sv__act--1">01</b><b class="sv__act sv__act--2">02</b><b class="sv__act sv__act--3">03</b><span class="sv__bar"></span></span>
+          <span class="sv__acts"><b class="sv__act sv__act--1">01</b><b class="sv__act sv__act--2">02</b><span class="sv__bar"></span></span>
         </p>
       </>
     )}
@@ -179,17 +183,25 @@ const byId = Object.fromEntries(FIGURES.map((f) => [f.id, f]));
   /* above the paper strip: in act 3 each figure is seen flying into its row and becoming its glyph
      (under the strip, the paper hid them and they seemed to fade) */
   .sv__figs { overflow: visible; z-index: 3; }
-  .sv__boxes { opacity: calc(1 - var(--k-dim) * 0.45 - var(--k-out) * 0.55); }
-  /* the focus pull of act 2: the defocused copy comes up as the photo darkens, so the boxes go soft
-     with the picture and only the stick figures stay sharp. With it over them the boxes need no fade
-     of their own, and the photo's layer is never repainted while the story scrolls */
-  .sv__blur { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; opacity: var(--k-dim); will-change: opacity; }
-  .sv__frame:has(.sv__blur) .sv__boxes { opacity: 1; }
-  /* the darkening: ink over the photo, with the screens' light left in the middle */
+  /* act 2, what the camera keeps: the same photo at night, colour and boxes gone, the room still
+     there to read, so each stick figure sits on the person it was read from. The copy fades in over
+     the photo and its boxes (only its opacity changes, on its own layer: the photo is never repainted
+     while the story scrolls); the filter is fixed, a colour matrix the compositor applies */
+  .sv__night {
+    position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none;
+    filter: grayscale(1) sepia(1) hue-rotate(178deg) saturate(0.85) brightness(0.48) contrast(1.12); opacity: var(--k-dim); will-change: opacity;
+  }
+  /* the arrival's focus pull only (below); in the story it rests at 0 */
+  .sv__blur { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; opacity: 0; will-change: opacity; }
+  /* the darkening: ink at the edges, the room left readable in the middle; all ink as act 3 folds */
   .sv__tint {
     position: absolute; inset: 0; pointer-events: none;
-    background: radial-gradient(70% 60% at 62% 55%, rgb(10 22 34 / 0.86), rgb(5 9 15 / 0.97));
-    opacity: calc(var(--k-dim) * 0.86 + var(--k-out) * 0.14); will-change: opacity;
+    background: radial-gradient(75% 70% at 60% 52%, rgb(10 22 34 / 0.2), rgb(5 9 15 / 0.82));
+    opacity: var(--k-dim); will-change: opacity;
+  }
+  .sv__frame::after {
+    content: ''; position: absolute; inset: 0; pointer-events: none; background: rgb(5 9 15 / 0.92);
+    opacity: var(--k-out); will-change: opacity;
   }
   .sv__credit { left: 0.75rem; right: auto; bottom: 0.75rem; opacity: calc(1 - var(--k-out)); }
 
@@ -210,14 +222,14 @@ const byId = Object.fromEntries(FIGURES.map((f) => [f.id, f]));
   .sv__soft { stroke: var(--c); stroke-opacity: 0.3; opacity: var(--k-body); }
   .sv__bone {
     --k-bone: clamp(0, calc((var(--s) - 0.5 - var(--i) * 0.08 - var(--j) * 0.018) / 0.2), 1);
-    /* light on the dark photo; the person's colour as it flies onto the white paper */
-    stroke: color-mix(in srgb, var(--c) calc(var(--k-fly) * 100%), #eef4f8); stroke-width: 3.2; stroke-dasharray: 1 1; stroke-dashoffset: calc(1 - var(--k-bone));
+    /* the person's posture colour, light on the night photo, full as it flies onto the white paper */
+    stroke: color-mix(in srgb, var(--c) calc(var(--k-fly) * 100%), var(--l)); stroke-width: 3.6; stroke-dasharray: 1 1; stroke-dashoffset: calc(1 - var(--k-bone));
   }
   .sv__joint, .sv__head {
     --k-pt: clamp(0, calc((var(--s) - 0.34 - var(--i) * 0.08 - var(--jj, 0) * 0.01) / 0.1), 1);
     transform-box: fill-box; transform-origin: 50% 50%; transform: scale(calc(1.9 - 0.9 * var(--k-pt))); opacity: var(--k-pt);
   }
-  .sv__head { fill: var(--c); fill-opacity: 0.22; stroke: color-mix(in srgb, var(--c) calc(var(--k-fly) * 100%), #eef4f8); stroke-width: 2.6; }
+  .sv__head { fill: var(--c); fill-opacity: 0.18; stroke: color-mix(in srgb, var(--c) calc(var(--k-fly) * 100%), var(--l)); stroke-width: 3; }
   .sv__joint { fill: var(--l); stroke: #05090f; stroke-width: 2.4; }
 
   /* ---------------------------------------------------------------- the labels: an id in act 1, plain words in act 2 */
@@ -286,9 +298,9 @@ const byId = Object.fromEntries(FIGURES.map((f) => [f.id, f]));
   .sv__act { font-weight: 500; color: #fff; }
   .sv__act--1 { opacity: calc(1 - min(1, var(--s)) * 0.46); }
   .sv__act--2 { opacity: calc(1 - min(1, max(var(--s) - 1, 1 - var(--s))) * 0.46); }
-  .sv__act--3 { opacity: calc(1 - min(1, max(0, 2 - var(--s))) * 0.46); }
   .sv__bar { position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: rgb(255 255 255 / 0.16); }
-  .sv__bar::after { content: ''; position: absolute; inset: 0; background: var(--ink-accent); transform-origin: left; transform: scaleX(var(--hs-p)); }
+  /* two acts since 2026-12-05 (the film stops at act 2): the bar is full when act 2 is */
+  .sv__bar::after { content: ''; position: absolute; inset: 0; background: var(--ink-accent); transform-origin: left; transform: scaleX(min(1, var(--s))); }
 
   /* ---------------------------------------------------------------- the stills */
   .sv--panel .sv__frame { box-shadow: 0 0 0 1px rgb(255 255 255 / 0.08), 0 30px 70px -30px rgb(0 0 0 / 0.8); }

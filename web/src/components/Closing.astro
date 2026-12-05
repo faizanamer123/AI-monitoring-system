@@ -1,0 +1,46 @@
+---
+/**
+ * The landing's closing: one line, one button, two quiet links. It replaced "Three ways in" (three
+ * cards with pictures, 2026-12-05): the page has already shown the live view and the log, so the
+ * end asks for one thing (try the sample) and names the other two ways in as links. Set on a white
+ * sheet in the paper world, between Privacy (ink) and the FAQ. Visible at rest; no motion of its own
+ * beyond the brackets already locked on the emphasis.
+ */
+import Icon from './Icon.astro';
+import { url } from '../lib/url';
+---
+<section class="section section--xl section--sheet closing" id="next-steps" aria-labelledby="next-steps-title" data-sx-surface="light">
+  <div class="container-wide closing__grid">
+    <h2 id="next-steps-title" class="closing__title">Try it on a <em class="lock-on is-locked">made-up day.</em></h2>
+    <div class="closing__act">
+      <p class="closing__lead">The dashboard with simulated sample data. Nothing to install.</p>
+      <a class="btn btn-cta btn-lg" href={url('dashboard/?sample')} data-cursor="sample data" data-sample-cta>Explore with sample data <Icon name="arrow" /></a>
+      <p class="closing__links">
+        <a class="link-arrow" href={url('dashboard/')}>Open your dashboard <Icon name="arrow" /></a>
+        <a class="link-arrow" href={url('get-started/')}>Get started <Icon name="arrow" /></a>
+      </p>
+    </div>
+  </div>
+</section>
+
+<style>
+  .closing__grid {
+    display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: clamp(1rem, 2vw, 2rem); row-gap: 2rem;
+    align-items: end;
+  }
+  .closing__title {
+    grid-column: 1 / span 8; margin: 0; font-size: var(--fs-h1); line-height: 0.98; letter-spacing: -0.034em; text-wrap: balance;
+  }
+  .closing__title em { color: var(--primary); }
+  .closing__act { grid-column: 9 / -1; display: grid; justify-items: start; gap: 1.1rem; padding-bottom: 0.35rem; }
+  .closing__lead { margin: 0; max-width: 30ch; font-size: var(--fs-lead); line-height: 1.5; color: var(--text-2); }
+  .closing__links { display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; margin: 0.2rem 0 0; }
+
+  @media (max-width: 1023px) {
+    .closing__title { grid-column: 1 / -1; }
+    .closing__act { grid-column: 1 / span 10; }
+  }
+  @media (max-width: 600px) {
+    .closing__act { grid-column: 1 / -1; }
+  }
+</style>

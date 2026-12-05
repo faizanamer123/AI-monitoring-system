@@ -198,11 +198,12 @@
 /* ------------------------------------------------------------------ right now: the stage, whole in the first screen */
 
 .now { position: relative; z-index: 1; padding: 1rem 0 clamp(2.25rem, 1.5rem + 2.5vw, 3.5rem); }
-/* the stage on the left, the readout and the tape in a rail beside it; who is in view underneath */
+/* the stage on the left, the readout and the tape in a rail beside it; who is in view under the stage,
+   the tape running on down beside it */
 .now__grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) clamp(300px, 14vw + 140px, 360px);
-  grid-template-areas: 'stage head' 'stage readout' 'stage tape' 'who who';
+  grid-template-areas: 'stage head' 'stage readout' 'stage tape' 'who tape';
   grid-template-rows: auto auto minmax(0, 1fr) auto;
   column-gap: clamp(1.25rem, 0.5rem + 1.5vw, 2rem);
 }
@@ -234,6 +235,8 @@
   background: var(--ink-0, #05090f); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.07);
 }
 .now__screen canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+#now-gl { pointer-events: none; }
+#now-gl[hidden] { display: none; }
 .now__caption { font-size: var(--fs-small); line-height: 1.45; color: var(--on-ink-muted); }
 .now__chip { font-weight: 700; color: var(--on-ink); }
 .now__chip::after { content: ' · ' / ''; color: var(--on-ink-muted); font-weight: 400; }
@@ -300,24 +303,58 @@
 .now-stat dd { margin: 0; font-family: var(--font-mono); font-size: var(--fs-mono); font-weight: 600; color: #fff; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .now-stat.is-zero dd { color: var(--on-ink-muted); font-weight: 500; }
 
-/* the tape: what this view sees change, printed as rows (Fira Code; amber only for moments). It
-   fills the rail down to the foot of the stage and fades out there */
+/* the tape: the log's newest rows for this camera, on a strip of paper beside the stage (the paper
+   world inside the camera world), printed on top as they are written: time, person, the log's own
+   words with their mark (amber only for a moment), and how long. Every row sits at its own place and
+   moves by transform only (components/proof/printer.ts), so a new row never shifts the page. It runs
+   down beside "Who is in view" */
 .tape { grid-area: tape; display: flex; flex-direction: column; min-width: 0; min-height: 0; padding-top: 0.95rem; }
-.tape__title { font-family: var(--font-mono); font-size: var(--fs-label); font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: var(--on-ink-muted); }
-.dash .tape__title { font-family: var(--font-mono); }
-.tape__sub { margin-top: 0.3rem; font-size: var(--fs-small); line-height: 1.45; color: var(--on-ink-muted); }
-.tape__rows {
-  position: relative; flex: 1 1 0; min-height: 7rem; margin: 0.6rem 0 0; padding: 0; list-style: none; overflow: hidden;
-  -webkit-mask-image: linear-gradient(180deg, #000 70%, transparent); mask-image: linear-gradient(180deg, #000 70%, transparent);
+.tape__sheet {
+  --row-h: 2.25rem;
+  container: tape / inline-size;
+  display: flex; flex-direction: column; min-width: 0; padding: 0.75rem 0.9rem 0.85rem; border-radius: 4px;
+  background: var(--sheet-bg); color: var(--text); box-shadow: 0 1px 0 rgb(255 255 255 / 0.5) inset, 0 24px 48px -28px rgb(0 0 0 / 0.75);
 }
-.tape__row { display: grid; grid-template-columns: 4.6em 2.6em 1.1em minmax(0, 1fr); align-items: baseline; gap: 0 0.45em; padding: 0.38rem 0; border-top: 1px dotted rgb(255 255 255 / 0.14); font-family: var(--font-mono); font-size: var(--fs-mono); line-height: 1.4; color: var(--on-ink-2); font-variant-numeric: tabular-nums; }
-.tape__row:first-child { border-top: 0; }
-.tape__t { color: var(--on-ink-muted); }
-.tape__id { color: #fff; font-weight: 600; }
-.tape__g { color: var(--on-ink-muted); text-align: center; }
-.tape__g.is-moment { color: var(--amber); }
-.tape__w { font-family: var(--font-sans); color: var(--on-ink); overflow-wrap: anywhere; }
-@media (prefers-reduced-motion: no-preference) { .tape__row.is-new { animation: print-in 620ms var(--lock) both; } }
+.tape__head { display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem; padding-bottom: 0.5rem; border-bottom: 1.5px dashed #c5d0da; }
+.dash .tape__title { margin: 0; font-family: var(--font-mono); font-size: var(--fs-label); font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--text); }
+.tape__cam { margin: 0; min-width: 0; font-family: var(--font-mono); font-size: var(--fs-label); color: var(--muted); overflow-wrap: anywhere; text-align: right; }
+.tape__rows { position: relative; height: calc(5 * var(--row-h)); overflow: hidden; contain: strict; }
+.tape__list { position: relative; height: 100%; margin: 0; padding: 0; list-style: none; font-family: var(--font-mono); font-size: var(--fs-mono); line-height: 1.4; font-variant-numeric: tabular-nums; }
+.tape .lrow {
+  position: absolute; left: 0; right: 0; top: 0; height: var(--row-h); translate: 0 calc(var(--slot, 0) * var(--row-h)); isolation: isolate;
+  display: grid; grid-template-columns: var(--tw, 5ch) 3ch minmax(0, 1fr) auto; grid-template-areas: 't p w d'; align-content: center; align-items: baseline;
+  column-gap: 0.9ch; padding: 0 0.25rem; border-top: 1px dotted #ccd6df; color: var(--text);
+}
+.tape .lrow:first-child { border-top-color: transparent; }
+.tape .lrow::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: rgb(var(--primary-rgb) / 0.1); opacity: 0; }
+.tape .lrow.is-moment::before { background: rgb(245 158 11 / 0.18); }
+.tape .lrow__t { grid-area: t; color: #3c5265; text-align: right; }
+.tape .lrow__p { grid-area: p; font-weight: 700; }
+.tape .lrow__w { grid-area: w; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tape .lrow__d { grid-area: d; color: #3c5265; text-align: right; white-space: nowrap; }
+.tape .lrow__m { display: inline-block; width: 0.62em; height: 0.62em; margin-right: 0.55em; vertical-align: 0.04em; border-radius: 50%; background: var(--series, var(--c-neutral)); }
+.tape .lrow__m:is(.m-enter, .m-exit, .m-sit-down, .m-stand-up) { border-radius: 0; background: var(--amber); }
+.tape .m-enter { clip-path: polygon(0 0, 100% 50%, 0 100%); }
+.tape .m-exit { clip-path: polygon(100% 0, 0 50%, 100% 100%); }
+.tape .m-sit-down { clip-path: polygon(0 0, 100% 0, 50% 100%); }
+.tape .m-stand-up { clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+.tape .lrow__m.k-conversation { width: 0.9em; border-radius: 0; background: radial-gradient(circle, #3c5265 0.16em, transparent 0.19em) 0 50% / 0.45em 100% repeat-x; }
+.tape .lrow__m:is(.k-appeared, .k-left) { background: none; box-shadow: inset 0 0 0 1.5px #3c5265; }
+.tape .lrow.is-moment { background: rgb(245 158 11 / 0.07); }
+.tape .lrow.is-moment .lrow__w { font-weight: 600; }
+/* a narrow strip (the rail beside the stage): time, person and length on one line, the words under them */
+@container tape (width < 23rem) {
+  .tape__rows { --row-h: 3.25rem; }
+  .tape .lrow { grid-template-columns: var(--tw, 5ch) minmax(0, 1fr) auto; grid-template-areas: 't p d' 'w w w'; row-gap: 0.05rem; }
+}
+.tape__note { margin: 0.55rem 0 0; font-size: var(--fs-small); line-height: 1.45; color: var(--muted); }
+@media (prefers-reduced-motion: no-preference) {
+  .tape .lrow { transition: translate 420ms var(--lock); }
+  .tape .lrow.is-new { animation: lrow-print 560ms var(--lock) both; }
+  .tape .lrow.is-new::before { animation: lrow-flash 1100ms ease-out both; }
+}
+@keyframes lrow-print { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: none; } }
+@keyframes lrow-flash { from { opacity: 1; } to { opacity: 0; } }
 @keyframes print-in { from { clip-path: inset(0 0 100% 0); transform: translateY(-6px); background: rgb(156 201 236 / 0.12); } to { clip-path: inset(0 0 0 0); } }
 
 /* who is in view, under the stage */
@@ -961,7 +998,6 @@ html.header-away .site-header { transform: translateY(calc(-100% - 16px)); }
   .now__head { border-bottom: 0; padding-bottom: 0.75rem; }
   .now__readout { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; column-gap: 2rem; margin-top: 0.75rem; border-top: 1px solid var(--hair-ink); }
   .now__count { grid-row: span 2; }
-  .tape__rows { flex: none; min-height: 0; max-height: 12rem; }
   .spread { grid-template-columns: minmax(0, 1fr); }
   .spread > .dsec + .dsec { margin: 2.5rem 0 0; padding: 2.5rem 0 0; border-left: 0; border-top: 1px solid var(--hair); }
   .empty__grid { grid-template-columns: minmax(0, 1fr); }

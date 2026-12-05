@@ -14,29 +14,48 @@ export interface Score { label: string; p: number; r: number; f1: number; note?:
 
 /**
  * MEVA 1080p, the same 60 test clips, at TODAY's defaults: the pose model reads each picture at
- * 960 px (ee56a40, 21 Nov), the call rule was re-tuned for that (1b3f2ab), and two people no
- * longer share an ID (d86f4b5). The hand detector ran in these runs (1b3f2ab tunes its "hand box"
- * limit). The commit gives the overall score (F1) per group and the call counts only; the call
- * precision and recall here are computed from those counts (5 / 24 and 5 / 40).
+ * 960 px (ee56a40, 21 Nov), the call rule was re-tuned for that (1b3f2ab), two people no longer
+ * share an ID (d86f4b5), and the hand detector ran (1b3f2ab tunes its "hand box" limit). Each
+ * figure keeps the commit that measured it, as that commit's message reports it:
+ *  - sit down + stand up: 0.356 at d86f4b5; 0.364 once people sitting towards the camera are
+ *    read as sitting (993b014), unchanged by b4ebe83;
+ *  - phone use: 0.511 at d86f4b5; 0.501 when working and phone use asked more (993b014); 0.56
+ *    with YOLO11s finding the objects (b4ebe83); 0.53 once a phone in a conversation must be
+ *    surer (597150f);
+ *  - enter + exit: 0.49 at d86f4b5, unchanged by 993b014 and b4ebe83;
+ *  - calls: the counts of d86f4b5. 597150f reports the false calls falling from 14 to 8, but not
+ *    how many calls that run found, so the pair stays as it was measured together and the later
+ *    count is `callsLater`. The call precision and recall are computed from the counts (5 / 24
+ *    and 5 / 40).
  * SIT_STAND, DOORS, PHONE and ON_CALL below are the earlier 640 px runs, kept as history.
  */
+const MEVA_SETUP = '60 MEVA clips, pose model at 960 px, hand detector on';
 export const MEVA_NOW = {
-  source: 'Commit d86f4b5 (60 MEVA clips, pose model at 960 px, hand detector on)',
-  commit: 'd86f4b5',
-  date: '2026-12-02',
   /** 30 clips from each of the two MEVA rooms (the Kaggle job's evenly spaced test set) */
   clips: 60,
   /** sit down + stand up together (267 labelled, as in 603d175: the same clips) */
-  sitStand: 0.356,
+  sitStand: 0.364,
   /** enter + exit together */
   enterExit: 0.49,
   /** phone use, calls and texting pooled (469 labelled), with the hand check */
-  phone: 0.511,
+  phone: 0.53,
   /** on a call, 40 labelled */
   calls: { labelled: 40, found: 5, falseAlarms: 19, p: 0.208, r: 0.125 },
+  /** the false calls a later run reported, without the calls it found */
+  callsLater: { falseAlarms: 8, commit: '597150f' },
+  /** the commit and the day that measured each figure */
+  measured: {
+    sitStand: { commit: '993b014', date: '2026-12-02' },
+    enterExit: { commit: 'd86f4b5', date: '2026-12-02' },
+    phone: { commit: '597150f', date: '2026-12-03' },
+    calls: { commit: 'd86f4b5', date: '2026-12-02' },
+  },
   /** the same comparison at 640 px, before 21 Nov, as ee56a40 rounds them */
   at640: { sitStand: 0.29, enterExit: 0.39, source: 'Commit ee56a40' },
 };
+export type MevaFigure = keyof typeof MEVA_NOW.measured;
+/** 'Commit 597150f (60 MEVA clips, pose model at 960 px, hand detector on)' */
+export const mevaSource = (f: MevaFigure) => `Commit ${MEVA_NOW.measured[f].commit} (${MEVA_SETUP})`;
 
 /** MEVA, 60 clips: the share of each labelled person's time in view that the tracker followed,
  *  counting people it never matched (f010857 corrects the 49.7% / 61.1% reported before). */
@@ -123,21 +142,31 @@ export const SPEED = {
 export const MODELS = [
   { name: 'YOLO11n-pose', role: 'People and 17 body keypoints, one pass', trained: false },
   { name: 'ByteTrack', role: 'A stable anonymous id per person', trained: false },
-  { name: 'YOLO11n (COCO)', role: 'Phones, laptops, keyboards, monitors, mice', trained: false },
+  /** the default object model since b4ebe83 (3 Dec): it found 30 of 34 laptops on staged office video where YOLO11n found 14 */
+  { name: 'YOLO11s (COCO)', role: 'Phones, laptops, keyboards, monitors, mice', trained: false },
   { name: 'Hand YOLO11n', role: 'Hands, as extra evidence for phone use', trained: true, size: '5.4 MB' },
   { name: 'Skeleton TCN', role: 'Sit down and stand up from 3 s of keypoints', trained: true, size: '224 KB' },
 ];
 
-/** MEVA: "in conversation", per person. Limits chosen on 123 clips; scored once on the 60 test clips. */
+/** MEVA: "in conversation", per person, on the 60 test clips. Limits chosen on 123 training clips.
+ *  The rule was first scored at b7640e8. It has since judged which way bodies face (2e0d94f),
+ *  asked someone at a computer to turn to the other person (993b014), and counted a visit to a
+ *  seated person's desk (051d4ed, ffe61c9). The figures below are ffe61c9's final scoring of the
+ *  test clips: precision 0.652 -> 0.646, recall 0.348 -> 0.365 against the rule just before the
+ *  desk visits. `rule` is today's. */
 export const TALKING = {
-  source: 'Commit b7640e8',
-  commit: 'b7640e8',
-  date: '2026-12-02',
-  /** share of the time it named that was really talking; among labelled people only; naming everyone */
-  p: 0.62, pLabelled: 0.87, pEveryone: 0.58,
-  /** share of all talking time found; of the time the talker was detected at all */
-  r: 0.32, rDetected: 0.47,
-  rule: 'within 2.5 torso lengths, of similar size, neither walking nor looking away, for about 3 s',
+  source: 'Commit ffe61c9',
+  commit: 'ffe61c9',
+  date: '2026-12-03',
+  /** share of the time it named that was really talking */
+  p: 0.646,
+  /** share of all talking time found */
+  r: 0.365,
+  rule: 'within 2.5 torso lengths of each other, of similar size or one just behind the other and facing each other, neither walking nor looking away (someone at a computer must turn to the other), or one standing within 2 torso lengths of a seated one with their head turned to them (a desk visit), for about 3 s',
+  /** the first scoring (b7640e8), of the first rule, with its breakdowns: among labelled people
+   *  only, if it named everyone, and of the time the talker was detected at all. Measured together
+   *  and not since; never shown beside today's p and r. */
+  first: { commit: 'b7640e8', p: 0.62, pLabelled: 0.87, pEveryone: 0.58, r: 0.32, rDetected: 0.47 },
 };
 
 /** Door check-in (checkin.py): faces matched against people enrolled on purpose. */

@@ -11,6 +11,7 @@
  * ever reach the DOM as text.
  */
 import { ACTIVITIES, POSTURES, type Activity, type Posture } from './events.ts';
+import { simulatedLabels, simulatedScene } from './sim/scene.ts';
 
 export type Box = [number, number, number, number];
 export type Point = [number, number, number];
@@ -52,6 +53,9 @@ export interface LiveSource {
   people: LivePerson[];
   groups: number[][];
   things: LiveThing[];
+  /** the part of the camera's frame to show, [u0, v0, u1, v1] in frame fractions; a real
+   *  monitor sends none, so its whole frame is shown */
+  view?: [number, number, number, number];
 }
 
 const num = (v: unknown, fallback = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : fallback);
@@ -167,105 +171,23 @@ export function countsOf(source: LiveSource): LiveCounts {
 
 /* ------------------------------------------------------------------ the simulated view */
 
-// COCO-17 body points of a person of height 1 standing on (0, 0), facing the camera; the
-// person's left is +x. Sitting is the front view of someone on a chair, knees towards us.
-const STAND: [number, number][] = [
-  [0, -0.93], [0.02, -0.95], [-0.02, -0.95], [0.045, -0.94], [-0.045, -0.94],
-  [0.11, -0.81], [-0.11, -0.81], [0.14, -0.62], [-0.14, -0.62], [0.15, -0.45], [-0.15, -0.45],
-  [0.075, -0.5], [-0.075, -0.5], [0.08, -0.27], [-0.08, -0.27], [0.085, 0], [-0.085, 0],
-];
-const SIT: [number, number][] = [
-  [0, -0.72], [0.02, -0.74], [-0.02, -0.74], [0.045, -0.73], [-0.045, -0.73],
-  [0.11, -0.6], [-0.11, -0.6], [0.16, -0.44], [-0.16, -0.44], [0.09, -0.35], [-0.09, -0.35],
-  [0.08, -0.3], [-0.08, -0.3], [0.13, -0.25], [-0.13, -0.25], [0.11, 0], [-0.11, 0],
-];
-
-interface Pose { posture: Posture; activity: Activity | null; phase: number; turn: number }
-
-/** Body points for a pose, scaled to `height` (a fraction of the frame) at feet (x, y). */
-export function bodyPoints(x: number, y: number, height: number, aspect: number, pose: Pose): Point[] {
-  const base = pose.posture === 'sitting' ? SIT : STAND;
-  const pts = base.map(([px, py]) => [px, py] as [number, number]);
-  const sway = Math.sin(pose.phase * 0.9) * 0.006;
-  if (pose.posture === 'walking') {
-    const s = Math.sin(pose.phase);
-    pts[13][0] += 0.05 * s; pts[15][0] += 0.11 * s; pts[14][0] -= 0.05 * s; pts[16][0] -= 0.11 * s;
-    pts[15][1] -= Math.max(0, s) * 0.03; pts[16][1] -= Math.max(0, -s) * 0.03;
-    pts[9][0] -= 0.06 * s; pts[10][0] += 0.06 * s; pts[7][0] -= 0.03 * s; pts[8][0] += 0.03 * s;
-  }
-  if (pose.activity === 'on_call') { pts[10] = [-0.06, base === SIT ? -0.7 : -0.91]; pts[8] = [-0.15, base === SIT ? -0.58 : -0.78]; }
-  if (pose.activity === 'using_phone') {
-    const chest = base === SIT ? -0.47 : -0.6;
-    pts[9] = [0.035, chest]; pts[10] = [-0.035, chest]; pts[7] = [0.15, chest + 0.12]; pts[8] = [-0.15, chest + 0.12];
-    pts[0][1] += 0.015;
-  }
-  if (pose.activity === 'working') { pts[9] = [0.07, -0.37 + sway]; pts[10] = [-0.07, -0.37 - sway]; }
-  // the head turns towards whoever they are talking to
-  for (const i of [0, 1, 2]) pts[i][0] += pose.turn * 0.03;
-  return pts.map(([px, py], i) => [x + (px / aspect) * height + (i < 5 ? sway : 0), y + py * height + (i < 11 ? sway : 0), 0.9]);
-}
-
-function boxOf(pts: Point[], pad: number): Box {
-  const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
-  return [Math.min(...xs) - pad, Math.min(...ys) - pad * 1.6, Math.max(...xs) + pad, Math.max(...ys) + pad * 0.4];
-}
-
-const CYCLE = 48;
-const ASPECT = 16 / 9;
-/** seconds into the sample run at which the simulated live view starts (sample.ts: 15 min) */
-const NOW_T = 600;
-
 /**
- * A SIMULATED live view for the sample data: five people on a 48-second loop, following the
- * monitor's rules (working only while seated, a sit down / stand up when posture flips, two
- * standing people facing each other in conversation, someone walking across). Never a
- * recording; the page labels it as simulated.
+ * A SIMULATED live view for the sample data (src/lib/sim/): five people on a 96-second loop,
+ * moving with captured human motion (the CMU Graphics Lab Motion Capture Database), seen through
+ * one camera and reported the way the monitor reports them: body points with confidences and the
+ * pose model's own jitter, tracker boxes, and labels that follow the monitor's rules and delays
+ * (working only while seated, a sit down / stand up when posture flips, two people standing
+ * turned to each other in conversation, someone walking across). Never a recording; the page
+ * labels it as simulated.
+ *
+ * `seconds` is the story's clock; `motion` the clock of the ambient motion (gestures, typing),
+ * the same unless a caller plays the story faster than life (the landing's teaser).
  */
-export function simulatedLive(seconds: number): LiveSource {
-  const c = ((seconds % CYCLE) + CYCLE) % CYCLE;
-  const people: LivePerson[] = [];
-  const things: LiveThing[] = [
-    { name: 'laptop', box: [0.165, 0.6, 0.265, 0.665] },
-    { name: 'laptop', box: [0.735, 0.6, 0.835, 0.665] },
-  ];
-  const add = (id: number, x: number, y: number, h: number, pose: Pose, extra: Partial<LivePerson>) => {
-    const pts = bodyPoints(x, y, h, ASPECT, pose);
-    people.push({
-      id, confirmed: true, posture: pose.posture, postureS: 0, inViewS: 0, activity: pose.activity, activityS: null,
-      with: [], moment: null, box: boxOf(pts, 0.018), points: pts, ...extra,
-    });
-  };
+export function simulatedLive(seconds: number, motion = seconds): LiveSource {
+  return simulatedScene(seconds, motion);
+}
 
-  // The simulated "now" sits ten minutes into the sample's 15-minute run (NOW_T), and every time in
-  // view started inside that run, so Right now never contradicts the run summarised below it.
-  // P1 at the left desk, at the computer the whole time
-  add(1, 0.215, 0.79, 0.42, { posture: 'sitting', activity: 'working', phase: seconds * 1.3, turn: 0 },
-    { postureS: 470 + seconds, inViewS: 545 + seconds, activityS: 300 + seconds });
-  // P2 at the right desk: phone, then the computer, stands up for a call, sits back down
-  const up = c >= 30 && c < 40;
-  const p2: Activity | null = up ? 'on_call' : c < 14 ? 'using_phone' : c >= 16 ? 'working' : null;
-  add(2, 0.785, up ? 0.88 : 0.79, up ? 0.52 : 0.42, { posture: up ? 'standing' : 'sitting', activity: p2, phase: seconds * 1.1, turn: 0 }, {
-    postureS: up ? c - 30 : c >= 40 ? c - 40 : 380 + c,
-    inViewS: 590 + seconds,
-    activityS: p2 === 'using_phone' ? 8 + c : p2 === 'working' ? (c >= 40 ? c - 40 : c - 16) : p2 === 'on_call' ? c - 30 : null,
-    moment: c >= 30 && c < 34 ? 'stand up' : c >= 40 && c < 44 ? 'sit down' : null,
-  });
-  if (p2 === 'using_phone') things.push({ name: 'cell phone', box: [0.772, 0.52, 0.798, 0.565] });
-  if (p2 === 'on_call') things.push({ name: 'cell phone', box: [0.79, 0.37, 0.81, 0.42] });
-  // P4 and P5 standing together in the middle, facing each other
-  // the two standing near the middle are a step closer to the camera than the desks, not a giant's stride
-  add(4, 0.445, 0.93, 0.55, { posture: 'standing', activity: null, phase: seconds * 0.8, turn: -1 },
-    { postureS: 95 + seconds, inViewS: 140 + seconds, with: [5] });
-  add(5, 0.548, 0.925, 0.54, { posture: 'standing', activity: null, phase: seconds * 0.8 + 2, turn: 1 },
-    { postureS: 88 + seconds, inViewS: 132 + seconds, with: [4] });
-  // P7 walks across the back of the room for the first sixteen seconds of each loop
-  if (c >= 2 && c < 16) {
-    const x = -0.02 + ((c - 2) / 14) * 1.04;
-    add(7, x, 0.62, 0.36, { posture: 'walking', activity: null, phase: seconds * 7, turn: 0 },
-      { postureS: c - 2, inViewS: c - 2, confirmed: c >= 5 });
-  }
-  return {
-    source: 'sample-cam-A', session: 'sample', camera: false, running: true, stale: false, age: 0,
-    t: NOW_T + seconds, duration: null, fps: 9.6, size: [1280, 720], people, groups: [[4, 5]], things,
-  };
+/** The simulated view's labels alone, without body points: cheap, for working out its loop. */
+export function simulatedStates(seconds: number): LiveSource {
+  return simulatedLabels(seconds);
 }
