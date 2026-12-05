@@ -14,7 +14,7 @@
   "hero": {
     "h1": "On a phone call",
     "accent": "strict, so most calls are missed",
-    "lead": "A call needs a phone within 0.4 torso lengths of the head and a wrist raised to within 0.6 of it. The first, looser rule called a phone held in front of the chest a call. Tightening it removed nearly all of the false alarms on MEVA, and now most real calls are missed."
+    "lead": "A call needs a phone within 0.3 torso lengths of the head and a wrist raised to within 0.5 of it. The first, looser rule called a phone held in front of the chest a call. Tightening it removed nearly all of the false alarms on MEVA, and now most real calls are missed."
   },
   "intro": "A hand at the head proves nothing: people scratch their heads, rest their chins and adjust their glasses. Without a visible phone the monitor does not guess. That caution, and phones hidden by the hand holding them, are why it misses so many calls.",
   "uses": [
@@ -33,11 +33,11 @@
   "steps": [
     {
       "title": "A phone at the head",
-      "text": "The phone's centre must be within 0.4 torso lengths of the head. It was 0.7 until the rule was tightened, and that distance also caught phones held in front of the chest."
+      "text": "The phone’s centre must be within 0.3 torso lengths of the head. It was 0.7 at first, a distance that also caught phones held in front of the chest, then 0.4, and 0.3 since the pose model reads each picture at 960 px."
     },
     {
       "title": "A wrist raised to it",
-      "text": "At the same time a wrist must be within 0.6 torso lengths of the head. Either test alone left far more false alarms on MEVA than the two together."
+      "text": "At the same time a wrist must be within 0.5 torso lengths of the head. Either test alone left far more false alarms on MEVA than the two together."
     },
     {
       "title": "Calls come first",

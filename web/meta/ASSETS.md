@@ -588,8 +588,11 @@ exactly; nothing else changes); the raw renders stay in `meta/photos-source/`:
   y 812–1024, traced round his right shoe.
 
 **To re-render: `day-arrive`.** The placed frame shows him from behind stepping *into* the doorway,
-which reads as leaving; it stands in until a new one exists. The prompt below now asks for a side
-view walking away from the doorway into the room, with the empty room as its reference:
+which reads as leaving; it stands in until a new one exists. A second render (4 Dec, the side-view
+prompt) again showed him from behind walking away towards the back door, nearly the same picture as
+`day-leave`, so it was not placed. The prompt below now has him coming through the doorway towards
+the camera, small at that distance, his face turned to the windows, with the empty room as its
+reference:
 
 ```
 cd /Volumes/Projects/AI-monitoring-system
@@ -607,11 +610,13 @@ Then check his direction and anatomy, convert it to `src/assets/photos/day-arriv
 - **Used in:** the morning time-lapse, frame "08:58 came in"
 - **Prompt:**
   ```
-  The man has just come in through the doorway at the back right of the room and walks into
-  the room, from right to left, away from the doorway toward the desks: clearly arriving, not
-  leaving. Seen in profile, small in the frame, a dark grey shoulder bag over his shoulder. His
-  desk in the foreground is still empty: the chair and the closed laptop exactly as in the
-  reference.
+  The man is just coming in from the corridor through the doorway at the back right of the
+  room, walking towards the camera: one step inside the room, his front towards us, small in
+  the frame at that distance. His head is turned towards the tall windows, so only the side and
+  back of his head show and his face is never visible. A dark grey shoulder bag hangs at his
+  side. It must read as arriving, never as leaving: he faces into the room, towards the camera,
+  not away from it. His desk in the foreground is still empty: the chair and the closed laptop
+  exactly as in the reference.
   Morning daylight, the same light as the reference.
   A still from a fixed office camera: exactly the same camera position, lens, height and framing
   as the reference photograph, with the same furniture in exactly the same places; nothing in
@@ -621,8 +626,8 @@ Then check his direction and anatomy, convert it to `src/assets/photos/day-arriv
   navy notebook, the framed navy print, the doorway at the back opening onto a corridor. No
   other people anywhere in the room or the corridor.
   The one person is a man in his thirties, short dark hair, a
-  navy crew-neck sweater and dark trousers. Anonymous: seen from behind or in profile at a
-  distance, no clearly identifiable face, never looking at the camera. Anatomically correct
+  navy crew-neck sweater and dark trousers. Anonymous: far from the camera with his face
+  turned away, no identifiable face, never looking at the camera. Anatomically correct
   natural hands with exactly five fingers on each hand, only two arms and two hands.
   Photorealistic editorial photograph, full-frame camera, 35mm lens, soft diffuse daylight, no
   harsh sun. Cool, calm palette: white and pale blue-grey surfaces (#F5F8FB, #EDF2F7), muted
@@ -829,3 +834,61 @@ Then check his direction and anatomy, convert it to `src/assets/photos/day-arriv
   detection on that image. No camera id or live dot goes over a photo.
 - No identifiable faces, nobody looking into the camera, no CCTV look: the anti-reference
   "surveillance marketing" in PRODUCT.md.
+
+## Motion data (the simulated live view, 2026-12-04)
+
+The dashboard's sample **Right now** stage and the landing's teaser play a simulation
+(`src/lib/sim/`, `simulatedLive` in `src/lib/live.ts`). Its people move with real human motion
+from the **CMU Graphics Lab Motion Capture Database** (http://mocap.cs.cmu.edu), converted
+offline by `web/scripts/mocap_clips.py` from the original ASF/AMC files into compact COCO-17
+tracks (`src/lib/sim/clips.data.ts`, 50 KB, about 15 KB gzipped). Rendered stills of it:
+`src/assets/live-sample.webp` (the teaser's no-JS picture, shown until the 3D room is ready, also
+used by the closing band) and `public/og.jpg`. Since 2026-12-06 both are the **3D view**
+(`stage3d.ts` under the 2D stage's labels) of the teaser's first moment, captured from the built
+site with Playwright on the GPU (`--use-gl=angle`) and the page clock frozen at the moment the room
+is shown: the poster at 2x of the 870 x 489 CSS px stage, saved 1920 x 1080 WebP q84; og.jpg the
+1200 x 630 first screen at 2x, downscaled, JPEG q88. Re-render both whenever `stage3d.ts`,
+`liveStage.ts`, the story or the first chapter changes, or a picture and its alt text disagree.
+
+### The 3D people (2026-12-06)
+
+Five low-poly characters by **Quaternius**, **CC0 1.0**, in `public/models/people/` (licence note:
+`LICENSE.txt` beside them; copies of the pack and Poly Pizza pages: `demo/licences/quaternius/`).
+Their baked animations were removed (`scripts/strip_glb_animations.py`, 2.7 MB to 1.3 MB); each is posed
+from the simulation's points. three.js is MIT (`public/licenses/three.js-LICENSE.txt`).
+
+| File | Model | Pack | Person |
+|---|---|---|---|
+| woman-jacket.glb | Woman (poly.pizza/m/AQsd9ngvKU) | Animated Women | P1 at the left desk |
+| man-green-top.glb | Man in Long Sleeves (poly.pizza/m/DLptRuewTn) | Animated Men | P2: phone, call, desk |
+| woman-casual.glb | Woman Casual (poly.pizza/m/jpKRgGDxhk) | Animated Women | P4 talking |
+| man-suit.glb | Man in Suit (poly.pizza/m/mQnGoME1ez) | Animated Men | P5 talking, waiting |
+| man-blond.glb | Man (poly.pizza/m/fjHyMd5Wxw) | Animated Men | P7 walking across |
+
+| Clip | CMU trial | Seconds used | Used for |
+|---|---|---|---|
+| walk | 16_15 "walk" | two strides from the left heel strike at 1.17 s (1.17-3.52) | P7's walk across the back, P2's walks |
+| talkA, talkB | 18_08 + 19_08 "conversation - explain with hand gestures" (recorded together) | 2.4-15.4, a 12 s loop | P4 and P5 talking |
+| seated | 18_12 "friends meet, hang out" (subject A seated) | 3.2-10.4, a 6.4 s loop | P1 and P2 at their desks |
+| typing | 79_85 "typing on a laptop" | 5.6-11.2, a 4.8 s loop (the head only) | looking at the screen |
+| texting | 79_80 "using a palm pilot" | 4.0-11.2, a 6.4 s loop (arms and head) | P2 on the phone at the desk |
+| pickup, putdown | 79_36 "answering the phone" | 2.2-4.4 and 6.0-8.2 | P2 picking the phone up, putting it down |
+| call | 80_25 "answering a phone", mirrored to the right hand | 5.6-14.4, an 8 s loop | P2 on the call, standing and walking |
+| sitdown, standup | 113_15 "sit in chair and get up" | 0.9-2.7 and 4.6-6.0 | P2 sitting down and standing up |
+| idle | 82_08 "stand still; casual walk forward" (the quiet stance) | 0.8-8.0, a 6.4 s loop | P5 waiting at the back of the room, P4 waiting; the stance a slow walk settles into |
+
+Licence, as CMU states it (home page http://mocap.cs.cmu.edu and FAQ, read 2026-12-04):
+
+> This dataset of motions is free for all uses.
+> You may include this data in commercially-sold products, but you may not resell this data
+> directly, even in converted form.
+
+> The motion capture data may be copied, modified, or redistributed without permission.
+
+So the tracks may be shown on the site and shipped in its scripts; they must not be sold or
+paywalled as motion data in their own right. The credit CMU asks for in publications:
+"The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with
+funding from NSF EIA-0196217." The dashboard credits it beside the word "Simulated" in Right
+now's caption. Regenerate the tracks with
+`.venv/bin/python -I web/scripts/mocap_clips.py --cache <folder>` (it downloads only the trials it
+uses into that folder, one file at a time).

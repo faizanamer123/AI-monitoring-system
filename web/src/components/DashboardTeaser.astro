@@ -1,38 +1,67 @@
 ---
 /**
- * The product, working (meta/COMPETITION.md, signature 2). The dashboard's own canvas engine
- * (src/scripts/liveStage.ts) draws the simulated live view (simulatedLive in src/lib/live.ts)
- * inside a product frame on ink. The stage plays that simulation as a loop of about 20 s
- * (proof/loop.ts): every change it makes is kept and only the quiet stretches between them run
- * faster, so something happens every few seconds (someone arrives and is confirmed, puts a phone
- * away, leaves, stands up for a call, sits back down). It runs only while the frame is on screen
- * and the tab is visible, steps once a second under reduced motion, and can be paused. Beside it:
- * how many are in view (someone not yet confirmed is listed, dimmed, and not counted) and who.
- * Pointing at a figure lights its row, a row lights its figure, and a row whose state just changed
- * takes the tracker's brackets for a moment (amber for a sit down or stand up, the moment colour).
- * When the frame first comes into view (30% of it, after a scroll), the tracker's four corners
- * close in on it once, hold, and let go, the way the monitor locks onto a person.
+ * The product, working (meta/COMPETITION.md, signature 2), as "stage + live log" (2026-12-04):
+ * the dashboard's own canvas engine (src/scripts/liveStage.ts) draws the simulated live view
+ * (simulatedLive in src/lib/live.ts) on ink, and beside it a paper log prints each row the moment
+ * the monitor writes it (ROWS in src/lib/sim/story.ts, baked from office_monitor.Rules), on the
+ * same clock, in the dashboard log's own words (proof/log.ts). One moment at a time: as a row is
+ * about to be written the stage focuses its person (the others dim), and when the stage shows that
+ * moment's chip, the chip flies into the log and becomes the row.
  *
- * Without JavaScript the frame shows live-sample.webp: this same stage engine's drawing of
- * simulatedLive(SHOT_T), rendered once at 1920 × 1080 (re-render it when liveStage.ts or live.ts
- * changes how that moment looks), and the side shows that same moment. With JavaScript the loop
- * starts at that same moment, so the picture and the first drawn frame match.
+ * The 96-second story plays as a loop of about 40 s (proof/loop.ts, worked out at build time): every
+ * change and every row is held, only the quiet stretches run faster, and the first row is written
+ * within 3 s. Under the stage: Pause, Previous and Next chapter, and the chapters (CHAPTERS) on a
+ * progress line. It plays only while the frame is on screen and the tab is visible, holds while the
+ * pointer moves or keyboard focus is inside the player, and after three untouched passes rests on
+ * Replay. The log is role="log" and silent while it advances by itself; a step the reader takes
+ * is said once, politely.
+ *
+ * Reduced motion: no autoplay. The stage shows a still of one chapter (a moment, when it has one)
+ * with a caption, the log shows the whole pass, its chapter's rows marked; Previous and Next step
+ * through the chapters by a 200 ms crossfade. Phones: the stage, the caption, the controls, then
+ * the newest three rows. Without JavaScript: live-sample.webp (this same engine's drawing of
+ * simulatedLive(START), START = the first chapter's start; re-render it when the renderer or the
+ * story changes how that moment looks) and the whole pass of the log as HTML, built from ROWS.
+ *
+ * The simulation and its motion capture load only as the teaser comes near the screen; until then
+ * the first frame (built into the page) and the log stand still.
+ *
+ * `hero` (the landing's first screen since 2026-12-05): the headline, the lead and one button
+ * stand over the player instead of the section's own title, so the first thing a reader sees is the
+ * product working; the log's own button steps aside (the head already asks for it), and the player
+ * is held to a width whose stage still fits the first screen on a short laptop.
  */
 import { Image } from 'astro:assets';
 import Icon from './Icon.astro';
 import shot from '../assets/live-sample.webp';
 import { url } from '../lib/url';
-import { countsOf, simulatedLive } from '../lib/live';
-import { listOrder, shortDur, whoWords } from './proof/who';
+import { clock } from '../lib/events';
+import { simulatedLive, simulatedStates } from '../lib/live';
+import { CHAPTERS, LOOP, ROWS } from '../lib/sim/story';
+import { loopOf } from './proof/loop';
+import { fullPass, lineOf } from './proof/log';
+import { listOrder, whoWords } from './proof/who';
 
-/** the moment the screenshot shows: P7 just arriving at the left, P2 on the phone */
-const SHOT_T = 3;
-const src = simulatedLive(SHOT_T);
-const counts = countsOf(src);
-const people = listOrder(src.people);
-const postures = ['sitting', 'standing', 'walking'] as const;
+/** where the story starts: the first chapter. The loop and the picture start here */
+interface Props { hero?: boolean }
+const { hero = false } = Astro.props;
+
+const START = CHAPTERS[0]?.start ?? 0;
+const first = simulatedLive(START);
+/** the sample's clock: its time into the run at story second 0 (the dashboard's sample uses the same) */
+const T0 = simulatedStates(0).t ?? 0;
+const loop = loopOf(simulatedStates, { rows: ROWS, origin: START });
+const lines = fullPass(ROWS, LOOP).map((w) => ({ ...lineOf(w, LOOP, T0), at: w.t }));
+const frac = (x: number) => Math.min(1, Math.max(0, x)).toFixed(4);
+const chapters = CHAPTERS.map((c) => ({ name: c.name, a: loop.find(c.start) / loop.length, b: loop.find(c.end) / loop.length }));
+const people = listOrder(first.people).map((p) => {
+  const w = whoWords(p).replace(/ · /g, ' ');
+  return `P${p.id} ${w.charAt(0).toLowerCase()}${w.slice(1)}`;
+});
+const alt = `The dashboard’s live view on simulated sample data: five people in an office drawn in 3D, posed from their body points, at desks and standing, each labelled with their number and posture${
+  people.length ? `: ${people.length > 1 ? `${people.slice(0, -1).join(', ')} and ${people.at(-1)}` : people[0]}` : ''}.`;
 ---
-<section class="section section--ink section--xl grain live" id="dashboard" aria-labelledby="dash-title" data-sx-surface="dark" data-signature="live" data-live-teaser data-start={SHOT_T}>
+<section class:list={['section section--ink section--xl grain live', { 'live--hero': hero }]} id="dashboard" aria-labelledby={hero ? 'hero-title' : 'dash-title'} data-sx-surface="dark" data-signature="live" data-live-teaser data-start={START} data-t0={T0}>
   <div class="section__bg" aria-hidden="true">
     <svg class="live__dots" width="100%" height="100%">
       <defs>
@@ -47,63 +76,115 @@ const postures = ['sitting', 'standing', 'walking'] as const;
 
   <div class="container-wide">
     <header class="live__head">
-      <p class="eyebrow live__eyebrow">The dashboard</p>
-      <h2 id="dash-title">Stick figures, <em>not footage.</em></h2>
-      <p class="lead live__lead">Its own live view. Point at someone.</p>
+      {hero ? (
+        <>
+          <h1 id="hero-title" class="live__h1 display">
+            <span class="ln">It writes down</span>{' '}
+            <span class="ln">what happened,</span>{' '}
+            <span class="ln"><em>not what it saw.</em></span>
+          </h1>
+          <div class="live__intro">
+            <p class="lead live__lead">Point a webcam at a room or give it a video. It notes when people sit, stand, take a call, come in or leave.</p>
+            <div class="live__ctas">
+              <a class="btn btn-cta" href={url('dashboard/?sample')} data-cursor="sample data" data-sample-cta>Explore with sample data <Icon name="arrow" /></a>
+            </div>
+          </div>
+        </>
+      ) : (
+        <>
+          <h2 id="dash-title">Body points, <em>not footage.</em></h2>
+          <p class="lead live__lead">Its own live view, and the rows it writes.</p>
+        </>
+      )}
     </header>
 
-    <div class="live__stage">
+    <div class="live__player" data-player>
       <div class="frame lock-on" data-frame>
         <div class="frame__bar">
           <span class="frame__sim"><span class="frame__rec" aria-hidden="true"></span>Simulated sample data</span>
-          <button type="button" class="btn btn-outline btn-sm frame__pause" data-pause aria-label="Pause the live view">
-            <svg class="i-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14" /></svg>
-            <svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" /></svg>
-            <span data-pause-label>Pause</span>
-          </button>
+          <span class="frame__clock js-only" aria-hidden="true" data-clock>{clock(T0 + START)}</span>
         </div>
         <div class="frame__view">
           <Image
             src={shot}
             widths={[640, 960, 1280]}
-            sizes="(max-width: 1100px) calc(100vw - 2rem), 62vw"
+            sizes="(max-width: 1023px) calc(100vw - 2rem), 62vw"
             format="webp"
             quality={84}
             loading="lazy"
             class="frame__shot"
             data-shot
-            alt="The dashboard’s live view on simulated sample data: five people drawn as stick figures on a drawn floor, each labelled with their number and posture. P1 sits at a computer, P2 sits on the phone, P4 and P5 stand linked as talking, and P7 is just arriving."
+            alt={alt}
           />
-          <canvas class="frame__canvas" data-canvas hidden role="img" aria-label="Simulated live view: people drawn as stick figures, labelled with their number, posture and activity. The list beside it says the same in words."></canvas>
+          <canvas class="frame__gl" data-gl hidden aria-hidden="true"></canvas>
+          <canvas class="frame__canvas" data-canvas hidden role="img" aria-label="Simulated live view: five people in an office, drawn in 3D and posed from their body points, labelled with their number, posture and activity. The log beside it lists the rows the monitor writes."></canvas>
+          <canvas class="frame__fade" data-fade aria-hidden="true" hidden></canvas>
+          <script is:inline type="application/json" data-first set:html={JSON.stringify(first)}></script>
+          <script is:inline type="application/json" data-loop set:html={JSON.stringify(loop.data)}></script>
+        </div>
+        <p class="frame__caption js-only" data-caption>{CHAPTERS[0]?.name}</p>
+        <div class="ctl js-only" role="group" aria-label="Sample view controls" data-controls>
+          <div class="ctl__btns">
+            <button type="button" class="btn btn-outline ctl__btn ctl__play" aria-pressed="false" data-play>
+              <svg class="i-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14" /></svg>
+              <svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" /></svg>
+              <span class="ctl__txt">Pause</span>
+            </button>
+            <button type="button" class="btn btn-outline ctl__btn ctl__play" data-replay hidden>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3M4.5 4v4h4" /></svg>
+              <span class="ctl__txt">Replay</span>
+            </button>
+            <button type="button" class="btn btn-outline ctl__btn" aria-label="Previous chapter" data-prev>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5.5v13M18.5 5.5v13L9.5 12z" /></svg>
+            </button>
+            <button type="button" class="btn btn-outline ctl__btn" aria-label="Next chapter" data-next>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 5.5v13M5.5 5.5v13l9-6.5z" /></svg>
+            </button>
+          </div>
+          <div class="ctl__line">
+            <div class="ctl__track" aria-hidden="true">
+              {chapters.map((c) => <i class="ctl__span" style={`--a:${frac(c.a)};--b:${frac(c.b)}`}></i>)}
+              <i class="ctl__fill" data-fill></i>
+              <i class="ctl__head" data-head><b></b></i>
+            </div>
+            <ol class="ctl__chapters" aria-label="Chapters">
+              {chapters.map((c, i) => (
+                <li><button type="button" class="ctl__ch" data-chapter={i} aria-current={i === 0 ? 'step' : undefined}>{c.name}</button></li>
+              ))}
+            </ol>
+          </div>
         </div>
       </div>
 
-      <div class="readout">
-        <p class="mono-label readout__k"><span class="readout__pulse" aria-hidden="true"></span>Right now</p>
-        <p class="readout__n">
-          <span class="readout__num" data-n>{counts.inView}</span>
-          <span class="readout__unit" data-unit>{counts.inView === 1 ? 'person' : 'people'} in view</span>
-        </p>
-        <div class="readout__bar" aria-hidden="true">
-          {postures.map((k) => <i class={`c-${k}`} data-bar={k} style={`flex-grow:${counts[k]}`}></i>)}
+      <aside class="log" aria-labelledby="log-title" data-log-card data-mode="full">
+        <header class="log__head">
+          {hero ? <h2 class="log__title" id="log-title">The log</h2> : <h3 class="log__title" id="log-title">The log</h3>}
+          <p class="log__cam">{first.source}</p>
+        </header>
+        <div class="log__rows" role="log" aria-live="off" aria-labelledby="log-title">
+          <ol class="log__list" data-list>
+            {lines.map((l) => (
+              <li class:list={['lrow', { 'is-moment': l.moment }]} data-key={l.key} data-person={l.person} data-at={l.at}>
+                <span class="lrow__t">{l.time}</span>
+                <span class="lrow__p">P{l.person}</span>
+                <span class="lrow__w"><i class={`lrow__m ${l.mark}`} aria-hidden="true"></i>{l.words}</span>
+                <span class="lrow__d">{l.length}</span>
+              </li>
+            ))}
+          </ol>
         </div>
-
-        <ul class="who" data-who aria-label="Who is in view">
-          {people.map((p) => (
-            <li class:list={['who__row lock-on', { 'is-new': !p.confirmed }]} data-id={p.id}>
-              <span class="who__id">P{p.id}</span>
-              <i class={`dot c-${p.confirmed ? (p.posture ?? 'unreadable') : 'unreadable'}`} aria-hidden="true"></i>
-              <span class="who__w">{whoWords(p)}</span>
-              <span class="who__t">{shortDur(p.postureS)}</span>
-            </li>
-          ))}
-        </ul>
-
-        <a class="btn btn-cta btn-lg live__cta" href={url('dashboard/?sample')} data-magnetic>
-          Explore with sample data <Icon name="arrow" />
-        </a>
-      </div>
+        <div class="log__foot">
+          <p class="log__note">The log adds a row when each stretch ends.</p>
+          {!hero && (
+            <a class="btn btn-cta live__cta" href={url('dashboard/?sample')} data-magnetic>
+              Explore with sample data <Icon name="arrow" />
+            </a>
+          )}
+        </div>
+      </aside>
+      <span class="fly" aria-hidden="true" data-fly hidden></span>
     </div>
+    <p class="sr-only" aria-live="polite" data-say></p>
   </div>
 </section>
 
@@ -117,362 +198,775 @@ const postures = ['sitting', 'standing', 'walking'] as const;
   }
 
   /* ---------- head: one line. The title hangs left over the stage; the label and the one sentence
-     stand on the right over the readout, on the title's baseline */
+     stand on the right over the log, on the title's baseline */
   .live__head {
     display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: clamp(1rem, 2vw, 2rem); row-gap: 0.7rem;
     align-items: end; margin-bottom: clamp(1.25rem, 0.5rem + 1.8vw, 2rem);
   }
   .live__head h2 { grid-column: 1 / span 8; grid-row: 1 / span 2; color: #f6f9fc; }
   .live__head h2 em { color: var(--ink-accent); }
-  .live__eyebrow { grid-column: 9 / -1; grid-row: 1; color: var(--ink-accent); }
-  .live__lead { grid-column: 9 / -1; grid-row: 2; max-width: 26ch; padding-bottom: 0.3rem; }
+  .live__lead { grid-column: 9 / -1; grid-row: 1 / span 2; align-self: end; max-width: 26ch; padding-bottom: 0.3rem; }
 
-  /* ---------- the stage: the frame takes eight columns, the readout four */
-  .live__stage { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: clamp(1rem, 2vw, 2rem); row-gap: 3rem; align-items: start; }
+  /* ---------- the hero form (the landing's first screen): the headline hangs left over the stage,
+     the lead and the two buttons stand on the right over the log; the stage keeps the first screen */
+  .live--hero { padding-top: calc(var(--header-h) + clamp(1rem, 2.2vw, 2rem)); }
+  .live--hero .live__head { row-gap: 1rem; margin-bottom: clamp(1.25rem, 0.6rem + 1.6vw, 2rem); }
+  .live__h1 {
+    grid-column: 1 / span 8; grid-row: 1; margin: 0; color: #f6f9fb;
+    /* "It writes down what happened," is 9.65 em wide and must fit the eight columns it hangs over */
+    font-size: min(var(--fs-hero), calc(min(100vw - 2 * var(--gutter-wide), var(--container-wide)) * 0.066), 11.5svh); line-height: 0.95; letter-spacing: -0.034em;
+  }
+  .live__h1 .ln { display: block; }
+  .live__h1 .ln:not(:last-child) { display: inline; }
+  .live__h1 em { color: var(--ink-accent); padding-right: 0.06em; }
+  .live__intro { grid-column: 9 / -1; grid-row: 1; align-self: end; display: grid; gap: 1rem; padding-bottom: 0.45rem; }
+  /* as tall as the headline, no taller: the lead in three short lines, the two ways in on one row */
+  .live--hero .live__lead { grid-column: auto; grid-row: auto; align-self: auto; max-width: 34ch; padding: 0; font-size: 1.125rem; line-height: 1.5; }
+  /* one button: the first screen asks for one thing (Get started is in the menu and at the end) */
+  .live__ctas { display: flex; flex-wrap: wrap; align-items: center; gap: 0.9rem 1.5rem; }
+  .live__ctas .btn { white-space: nowrap; }
+  /* a stage that still fits the first screen of a short laptop: two thirds of the width, or less when
+     the screen is short (its height is what is left under the header, the headline and the frame's
+     bar; its width follows at 16:9); the log takes the rest, so both edges stay with the headline */
+  @media (min-width: 1024px) {
+    .live--hero .live__player { grid-template-columns: minmax(0, min(66.667% - 0.67rem, max(30rem, (100svh - var(--header-h) - 19rem) * 16 / 9))) minmax(0, 1fr); }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .live__h1 .ln { animation: live-ln 700ms var(--ease-lock) both; animation-delay: calc(var(--pl-wait, 0ms) + var(--ln, 0) * 60ms); }
+    .live__h1 .ln:nth-child(2) { --ln: 1; }
+    .live__h1 .ln:nth-child(3) { --ln: 2; }
+    .live__intro > * { animation: live-up 800ms var(--ease-lock) both; animation-delay: calc(var(--pl-wait, 0ms) + 240ms + var(--n, 0) * 70ms); }
+    .live__intro > :nth-child(2) { --n: 1; }
+  }
+  @keyframes live-ln { from { opacity: 0; transform: translateY(0.42em); } 45% { opacity: 1; } to { opacity: 1; transform: none; } }
+  @keyframes live-up { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+
+  /* ---------- the player: the stage takes two thirds, the paper log a third, one height */
+  .live__player {
+    position: relative; display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    column-gap: clamp(1rem, 2vw, 2rem); row-gap: 1.25rem; align-items: stretch;
+  }
   .frame {
     --lock-color: var(--ink-accent); --lock-gap: 14px; --lock-arm: 24px; --lock-w: 2px;
-    grid-column: 1 / span 8; border-radius: var(--r); background: #060b12; border: 1px solid rgb(156 201 236 / 0.2);
+    align-self: start; min-width: 0; border-radius: var(--r); background: #060b12; border: 1px solid rgb(156 201 236 / 0.2);
     box-shadow: 0 0 0 1px rgb(0 0 0 / 0.5), 0 60px 120px -40px rgb(0 0 0 / 0.85), 0 0 160px -30px rgb(29 95 150 / 0.55);
   }
   .frame__bar {
-    display: flex; align-items: center; gap: 1rem; min-height: 48px; padding: 0.2rem 0.4rem 0.2rem 1rem;
+    display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 48px; padding: 0.2rem 1rem;
     border-bottom: 1px solid rgb(255 255 255 / 0.08); font-family: var(--font-mono); font-size: var(--fs-label);
     letter-spacing: 0.08em; text-transform: uppercase; color: var(--on-ink-muted);
   }
   .frame__rec { width: 7px; height: 7px; border-radius: 50%; background: var(--ink-accent); box-shadow: 0 0 0 4px rgb(156 201 236 / 0.14); }
   .frame__sim { display: inline-flex; align-items: center; gap: 0.7rem; color: var(--ink-accent); font-weight: 500; }
-  .frame__pause { margin-left: auto; font-family: var(--font-mono); font-size: var(--fs-label); letter-spacing: 0.06em; text-transform: uppercase; gap: 0.45rem; padding-inline: 0.85rem; }
-  .frame__pause svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
-  .frame__pause .i-play { display: none; }
-  .frame__pause[aria-pressed='true'] .i-play { display: block; }
-  .frame__pause[aria-pressed='true'] .i-pause { display: none; }
-  :global(html:not(.js)) .frame__pause { display: none; }
+  /* the sample's clock: rows are stamped with it */
+  .frame__clock { min-width: 5ch; font-size: var(--fs-mono); letter-spacing: 0.02em; text-align: right; color: var(--on-ink); font-variant-numeric: tabular-nums; }
 
-  .frame__view { position: relative; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 0 0 var(--r) var(--r); background: #0a1622; }
-  /* the no-JS picture: the same stage, rendered at 16:9 from simulatedLive(SHOT_T), fills the frame */
+  .frame__view { position: relative; aspect-ratio: 16 / 9; overflow: hidden; background: #0a1622; }
+  /* the no-JS picture: the same stage, rendered at 16:9 from simulatedLive(START), fills the frame */
   .frame__view :global(.frame__shot) { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; object-fit: cover; }
-  .frame__canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: pan-y; }
+  .frame__canvas, .frame__fade, .frame__gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .frame__gl { pointer-events: none; }
+  .frame__canvas { touch-action: pan-y; }
+  .frame__fade { pointer-events: none; }
 
-  /* ---------- the readout */
-  .readout { grid-column: 9 / -1; display: grid; align-content: start; min-width: 0; }
-  .readout__k { display: flex; align-items: center; gap: 0.65rem; color: var(--ink-accent); }
-  .readout__pulse { position: relative; width: 8px; height: 8px; border-radius: 50%; background: var(--ink-accent); }
+  /* the caption: the moment in words, where the stage's chips are small (phones) or still (reduced motion) */
+  .frame__caption {
+    display: none; margin: 0; padding: 0.65rem 1rem 0; font-size: var(--fs-small); line-height: 1.45; color: var(--on-ink);
+    text-wrap: balance;
+  }
+
+  /* ---------- the controls: Pause, Previous, Next, then the chapters on a progress line */
+  .ctl { display: flex; align-items: center; gap: 0.5rem 1rem; padding: 0.6rem 0.75rem 0.55rem; border-top: 1px solid rgb(255 255 255 / 0.08); }
+  .ctl__btns { display: flex; gap: 0.35rem; flex: none; }
+  .ctl__btn { min-width: 44px; min-height: 44px; padding: 0.3rem 0.7rem; font-family: var(--font-mono); font-size: var(--fs-label); letter-spacing: 0.06em; text-transform: uppercase; gap: 0.45rem; }
+  .ctl__btn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+  .ctl__btn .i-play { fill: currentColor; stroke-width: 1.4; }
+  .ctl__play .i-play, .ctl__play[aria-pressed='true'] .i-pause { display: none; }
+  .ctl__play[aria-pressed='true'] .i-play { display: block; }
+  /* pressed: held still, a lit fill in the camera world (as the dashboard's Pause) */
+  .ctl__play[aria-pressed='true'] { background: rgb(156 201 236 / 0.16); border-color: var(--ink-accent); color: #fff; }
+  .ctl__btn:active { transform: scale(0.98); }
+  .ctl__line { position: relative; flex: 1 1 auto; min-width: 0; display: grid; gap: 0.15rem; }
+  .ctl__track { position: relative; height: 12px; }
+  .ctl__track::before { content: ''; position: absolute; left: 0; right: 0; top: 5px; height: 2px; background: rgb(255 255 255 / 0.12); }
+  /* each chapter is a brighter stretch of the line, from its start to its end */
+  .ctl__span { position: absolute; top: 4px; height: 4px; left: calc(var(--a) * 100%); width: max(4px, calc((var(--b) - var(--a)) * 100%)); background: rgb(156 201 236 / 0.34); border-radius: 2px; }
+  .ctl__fill { position: absolute; left: 0; right: 0; top: 5px; height: 2px; background: var(--ink-accent); transform-origin: 0 50%; transform: scaleX(0); will-change: transform; }
+  .ctl__head { position: absolute; inset: 0; transform: translateX(0); will-change: transform; pointer-events: none; }
+  .ctl__head b { position: absolute; left: -5px; top: 1px; width: 10px; height: 10px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 3px rgb(156 201 236 / 0.25); }
+  .ctl__chapters { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0 0.25rem; }
+  .ctl__ch {
+    min-height: 44px; min-width: 44px; padding: 0 0.5rem; margin: 0; border: 0; background: none; border-radius: var(--r);
+    font: 500 var(--fs-small) / 1.2 var(--font-sans); color: var(--on-ink-muted); cursor: pointer; text-align: left;
+    transition: color var(--t-hover) ease, background-color var(--t-hover) ease;
+  }
+  .ctl__ch:hover { color: #fff; background: rgb(255 255 255 / 0.06); }
+  .ctl__ch[aria-current] { color: #fff; font-weight: 700; }
+  .ctl__ch:focus-visible { outline: 2px solid var(--ink-accent); outline-offset: -2px; }
+
+  /* ---------- the log: a white sheet in the camera world, rows in Fira Code like a printed receipt */
+  .log {
+    --row-h: 2.375rem;
+    container: log / inline-size;
+    /* above the frame's own shadow and glow, which would otherwise fall across the paper */
+    position: relative; z-index: 1;
+    display: flex; flex-direction: column; min-width: 0; min-height: 0;
+    padding: 1.1rem 1.25rem 1.25rem; border-radius: 4px; background: var(--sheet); color: var(--text);
+    box-shadow: 0 1px 0 rgb(255 255 255 / 0.5) inset, 0 30px 60px -30px rgb(0 0 0 / 0.7);
+  }
+  .log__head { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; padding-bottom: 0.7rem; border-bottom: 1.5px dashed #c5d0da; }
+  .live .log__title { margin: 0; font-family: var(--font-mono); font-size: var(--fs-label); font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--text); }
+  .live .log__cam { margin: 0; font-family: var(--font-mono); font-size: var(--fs-label); color: var(--muted); }
+  .log__rows { position: relative; min-height: 0; }
+  .log__list { list-style: none; margin: 0; padding: 0; font-family: var(--font-mono); font-size: var(--fs-mono); line-height: 1.45; font-variant-numeric: tabular-nums; }
+  .lrow {
+    position: relative; isolation: isolate; display: grid; grid-template-columns: 5ch 3ch minmax(0, 1fr) auto; grid-template-areas: 't p w d';
+    align-items: baseline; column-gap: 1ch; min-height: var(--row-h); padding: 0.45rem 0.35rem; border-top: 1px dotted #ccd6df; color: var(--text);
+  }
+  .lrow:first-child { border-top-color: transparent; }
+  /* the flash of a row printing in: the paper world's blue, amber only for a moment */
+  .lrow::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: rgb(var(--primary-rgb) / 0.1); opacity: 0; }
+  .lrow.is-moment::before { background: rgb(245 158 11 / 0.18); }
+  .lrow__t { grid-area: t; color: #3c5265; text-align: right; }
+  .lrow__p { grid-area: p; font-weight: 700; }
+  .lrow__w { grid-area: w; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .lrow__d { grid-area: d; color: #3c5265; text-align: right; white-space: nowrap; }
+  /* the mark before the words: a moment's amber shape, a posture or activity colour, two dots for a conversation */
+  .lrow__m { display: inline-block; width: 0.62em; height: 0.62em; margin-right: 0.6em; vertical-align: 0.04em; border-radius: 50%; background: var(--series, var(--c-neutral)); }
+  .lrow__m:is(.m-enter, .m-exit, .m-sit-down, .m-stand-up) { border-radius: 0; background: var(--amber); }
+  .m-enter { clip-path: polygon(0 0, 100% 50%, 0 100%); }
+  .m-exit { clip-path: polygon(100% 0, 0 50%, 100% 100%); }
+  .m-sit-down { clip-path: polygon(0 0, 100% 0, 50% 100%); }
+  .m-stand-up { clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+  .lrow__m.k-conversation { width: 0.9em; border-radius: 0; background: radial-gradient(circle, #3c5265 0.16em, transparent 0.19em) 0 50% / 0.45em 100% repeat-x; }
+  .lrow__m:is(.k-appeared, .k-left) { background: none; box-shadow: inset 0 0 0 1.5px #3c5265; }
+  /* a moment: a faint amber line under its words (the words stay ink), as on the receipt */
+  .lrow.is-moment { background: rgb(245 158 11 / 0.07); }
+  .lrow.is-moment .lrow__w { font-weight: 600; }
+  /* a figure and its rows light together */
+  .lrow.is-lit { background: rgb(var(--primary-rgb) / 0.08); }
+  .lrow.is-lit .lrow__p { color: var(--primary); }
+  /* the chapter the still shows (reduced motion): its rows marked at the margin */
+  .lrow.is-current { box-shadow: inset 3px 0 0 var(--ink); }
+
+  /* narrow sheets: the time, the person and the length on one line, the words under them */
+  @container log (width < 23.75rem) {
+    .log__rows { --row-h: 3.6rem; }
+    .lrow { grid-template-columns: 5ch minmax(0, 1fr) auto; grid-template-areas: 't p d' 'w w w'; row-gap: 0.1rem; }
+  }
+
+  .log__foot { display: grid; justify-items: start; gap: 0.9rem; margin-top: auto; padding-top: 1rem; border-top: 1.5px dashed #c5d0da; }
+  .live .log__note { margin: 0; font-size: var(--fs-small); line-height: 1.45; color: var(--muted); }
+  /* on paper, the primary pill is ink */
+  .live .log .live__cta { --btn-lock: var(--ink); background: var(--ink); color: #fff; box-shadow: 0 10px 24px -12px rgb(var(--ink-rgb) / 0.55); }
+  .live .log .live__cta:hover { background: #18324a; color: #fff; }
+  .live__cta:active { transform: scale(0.98); }
+
+  /* the log printing (JavaScript with motion): it keeps the stage's height, the newest row on top,
+     each row at its own place moved by transform only, so printing never shifts the page. Eight
+     rows share the sheet's height; a sheet too short for eight lets the last one fade at its foot */
+  .log[data-mode='rolling'] .log__rows {
+    --rh: max(var(--row-h), 12.5cqh); flex: 1 1 0; min-height: calc(3 * var(--row-h)); overflow: hidden; contain: strict; container-type: size;
+    -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 0.75rem), transparent); mask-image: linear-gradient(180deg, #000 calc(100% - 0.75rem), transparent);
+  }
+  .log[data-mode='rolling'] .log__list { position: relative; height: 100%; }
+  .log[data-mode='rolling'] .lrow { position: absolute; left: 0; right: 0; top: 0; height: var(--rh); align-content: center; translate: 0 calc(var(--slot, 0) * var(--rh)); }
+  .log[data-mode='rolling'] .lrow.is-held { opacity: 0; }
+  .log[data-mode='full'] .log__rows { margin-bottom: 0.5rem; }
   @media (prefers-reduced-motion: no-preference) {
-    .readout__pulse::after { content: ''; position: absolute; inset: -4px; border-radius: 50%; border: 1.5px solid var(--ink-accent); animation: pulse 1.8s ease-out infinite; }
+    .log[data-mode='rolling'] .lrow { transition: translate 420ms var(--ease-lock); }
+    .lrow.is-new { animation: lrow-print 560ms var(--ease-lock) both; }
+    .lrow.is-new::before, .lrow.is-landed::before { animation: lrow-flash 1100ms ease-out both; }
   }
-  @keyframes pulse { from { transform: scale(0.6); opacity: 1; } to { transform: scale(1.9); opacity: 0; } }
-  .readout__n { display: flex; align-items: flex-end; gap: 1rem; margin: 0.75rem 0 1.4rem; }
-  .readout__num {
-    font-family: var(--font-display); font-size: var(--fs-h1); font-weight: 400; line-height: 0.8;
-    letter-spacing: -0.04em; color: #fff; font-variant-numeric: lining-nums tabular-nums; font-optical-sizing: auto;
+  @keyframes lrow-print { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: none; } }
+  @keyframes lrow-flash { from { opacity: 1; } to { opacity: 0; } }
+
+  /* the stage's moment chip on its way into the log (the renderer's own chip: a dark pill, an amber
+     rim and dot, 13 px bold): transform and opacity only */
+  .fly {
+    position: absolute; left: 0; top: 0; z-index: 3; box-sizing: border-box; display: flex; align-items: center; white-space: nowrap;
+    height: 26px; padding: 0 12px 0 23px; border-radius: 999px; background: rgb(8 16 26 / 0.92); border: 1.25px solid rgb(245 158 11 / 0.85);
+    font: 700 13px / 1 var(--font-sans); color: #f6f8fb; pointer-events: none; will-change: transform, opacity;
+    box-shadow: 0 10px 24px -10px rgb(0 0 0 / 0.7);
   }
-  .readout__num.is-rolling { animation: roll 420ms var(--ease-lock); }
-  @keyframes roll { from { transform: translateY(0.12em); } }
-  .readout__unit { padding-bottom: 0.3rem; font-size: var(--fs-body); line-height: 1.3; color: var(--on-ink); }
-  .readout__bar { display: flex; gap: 3px; height: 6px; margin-bottom: 1.25rem; }
-  .readout__bar i { flex-basis: 0; min-width: 0; border-radius: 3px; background: var(--series); transition: flex-grow 600ms var(--ease-lock); }
+  .fly::before { content: ''; position: absolute; left: 8.8px; top: 50%; width: 8.4px; height: 8.4px; margin-top: -4.2px; border-radius: 50%; background: var(--amber); }
+  .fly.is-tiny { padding-left: 20px; font-size: 11.5px; }
+  .fly.is-tiny::before { left: 7.5px; width: 7px; height: 7px; margin-top: -3.5px; }
 
-  .dot { display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--series, var(--c-neutral)); transition: background-color 300ms ease; }
-  .c-unreadable { --series: #8fa6ba; }
-
-  .who { list-style: none; margin: 0 0 2rem; padding: 0; border-top: 1px solid rgb(255 255 255 / 0.1); }
-  .who__row {
-    --lock-color: var(--ink-accent); --lock-gap: 2px; --lock-arm: 9px;
-    display: grid; grid-template-columns: 2.4rem 8px minmax(0, 1fr) auto; align-items: center; gap: 0.65rem;
-    min-height: 44px; padding: 0.3rem 0.55rem; margin-inline: -0.55rem; font-size: var(--fs-small); color: var(--on-ink);
-    border-bottom: 1px solid rgb(255 255 255 / 0.07); transition: background-color 180ms ease;
-  }
-  .who__row.is-lit { background: rgb(156 201 236 / 0.1); }
-  .who__row.is-lit .who__id { color: var(--ink-accent); }
-  .who__row.is-lit .who__t { color: var(--on-ink-2); }
-  .who__row.is-new { color: var(--on-ink-muted); }
-  /* a state just changed: the row takes the tracker's brackets for a moment; amber for a sit down or
-     stand up, the moment colour (the brackets close in through .lock-on's own transition) */
-  .who__row.is-flash::after { opacity: 1; transform: none; }
-  .who__row.is-flash { background: rgb(156 201 236 / 0.07); }
-  .who__row.is-moment { --lock-color: var(--amber); }
-  .who__row.is-moment .who__id { color: var(--amber); }
-  .who__id { font-family: var(--font-mono); font-size: var(--fs-mono); font-weight: 600; color: #fff; transition: color 300ms ease; }
-  .who__w { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .who__t { font-family: var(--font-mono); font-size: var(--fs-label); color: var(--on-ink-muted); font-variant-numeric: tabular-nums; }
-  .live__cta { justify-self: start; }
-  .live__cta:active, .frame__pause:active { transform: scale(0.98); }
-
-  @media (max-width: 1100px) {
-    .live__eyebrow { grid-column: 1 / -1; grid-row: 1; }
-    .live__head h2 { grid-column: 1 / -1; grid-row: 2; }
-    .live__lead { grid-column: 1 / span 9; grid-row: 3; max-width: 40ch; }
-    .frame { grid-column: 1 / -1; }
-    .readout { grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); column-gap: clamp(1.5rem, 5vw, 4rem); }
-    .readout__k, .readout__n, .readout__bar, .live__cta { grid-column: 1; }
-    .who { grid-column: 2; grid-row: 1 / span 4; margin-bottom: 0; }
-    .live__cta { grid-row: 4; align-self: end; }
+  /* ---------- tablets and phones: the stage, its caption and controls, then the log */
+  @media (max-width: 1023px) {
+    .live__head h2 { grid-column: 1 / -1; grid-row: 1; }
+    .live__h1 { grid-column: 1 / -1; font-size: min(var(--fs-hero), 11vw); }
+    .live--hero .live__lead { max-width: 40ch; }
+    .live__h1 .ln:not(:last-child) { display: block; }
+    .live__intro { grid-column: 1 / -1; grid-row: 2; }
+    .live__lead { grid-column: 1 / span 9; grid-row: 2; max-width: 40ch; }
+    .live__player { grid-template-columns: minmax(0, 1fr); }
+    .frame__caption { display: block; }
+    .log[data-mode='rolling'] .log__rows { --rh: var(--row-h); flex: none; height: calc(5 * var(--row-h)); min-height: 0; -webkit-mask-image: none; mask-image: none; }
   }
   @media (max-width: 720px) {
     .live__lead { grid-column: 1 / -1; }
-    .readout { grid-template-columns: minmax(0, 1fr); }
-    .readout__k, .readout__n, .readout__bar, .who, .live__cta { grid-column: 1; grid-row: auto; }
-    .who { margin-bottom: 2rem; }
     .frame { --lock-gap: 9px; --lock-arm: 16px; }
-    .frame__bar { gap: 0.6rem; padding-left: 0.85rem; }
+    .frame__bar { gap: 0.6rem; padding-inline: 0.85rem; }
+    .ctl { flex-wrap: wrap; padding-inline: 0.6rem; }
+    .ctl__line { flex-basis: 100%; order: -1; }
+    .ctl__chapters { display: none; }
+    .ctl__btns { width: 100%; }
+    .ctl__btns .ctl__play { margin-right: auto; }
+    .log { padding-inline: 1rem; }
+    .log[data-mode='rolling'] .log__rows { height: calc(3 * var(--row-h)); }
   }
-  /* the narrowest phones: the pause button keeps its icon and its accessible name, so the label
-     "Simulated sample data" stays on one line */
+  /* the narrowest phones: Pause keeps its icon and its name, the label beside it goes */
   @media (max-width: 360px) {
-    .frame__pause [data-pause-label] { display: none; }
-    .frame__pause { padding-inline: 0.7rem; }
+    .ctl__txt { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   }
   @media (prefers-reduced-motion: reduce) {
-    .readout__bar i, .who__row, .dot, .who__id { transition: none; }
+    .frame__caption { display: block; }
+  }
+  /* phones: the three lines at about 16 vw, as the first screen always had; one full-width button */
+  @media (max-width: 599px) {
+    .live__h1 { font-size: clamp(3.1rem, 16.2vw, 6rem); }
+    .live__ctas .btn { flex: 1 1 100%; }
   }
 </style>
 
 <script>
   import { LiveStage } from '../scripts/liveStage';
-  import { countsOf, simulatedLive, type LiveSource } from '../lib/live';
-  import { listOrder, shortDur, whoWords } from './proof/who';
-  import { loopOf, type Loop } from './proof/loop';
+  import type { LiveSource } from '../lib/live';
+  import { clock } from '../lib/events';
+  import { CHAPTERS, LOOP, ROWS } from '../lib/sim/story';
+  import { loopFrom, type Loop, type LoopData } from './proof/loop';
+  import { isMomentRow, keyOf, latest, leadOf, lineOf, sentenceOf, writtenBetween, type Written } from './proof/log';
+  import { Printer } from './proof/printer';
   import { magnetic, onArrive } from './proof/arrive';
 
-  const SIDE_MS = 250;
-  /** how long a changed row keeps the brackets */
-  const FLASH_MS = 1500;
+  /** the simulation and its motion capture (about 15 KB gzipped) load as the teaser comes near */
+  const NEAR = '1200px 0px';
+  /** rows the printing log keeps (as many as fit show: about 8 on a wide screen, 3 on a phone) */
+  const KEEP = 9;
+  /** about 30 drawings a second: the figures' walk and sway look the same at half the cost */
+  const FRAME_MS = 32;
+  /** the stage focuses a person this long (real s) before their row is written, and from the
+   *  moment itself when the row is a sit down or stand up; and keeps it this long after (s) */
+  const LEAD_S = 0.7;
+  const AFTER_S = 1.6;
+  /** the chip's flight from the stage into its row (ms); how long the stage shows the chip first,
+   *  and how long a sit down or stand up row waits for its chip before it prints by itself */
+  const FLY_MS = 600;
+  const CHIP_SHOW_MS = 700;
+  const CHIP_WAIT_MS = 1600;
+  /** untouched passes before the loop rests on Replay */
+  const PASSES = 3;
 
-  for (const root of document.querySelectorAll<HTMLElement>('[data-live-teaser]')) setup(root);
+  /** the stage's moment chip: its centre and size in canvas CSS px */
+  type Chip = { id: number; text: string; x: number; y: number; w?: number; h?: number };
+  /** the renderer's moment API (focus, chipAt), used only where it exists; chipAt(now, true) hands
+   *  the chip over, so the stage stops drawing it while it flies */
+  type Stage = LiveStage & { focus?: number | null; chipAt?: (now: number, take?: boolean) => Chip | null };
 
-  function setup(root: HTMLElement) {
-    const canvas = root.querySelector<HTMLCanvasElement>('[data-canvas]');
-    const frame = root.querySelector<HTMLElement>('[data-frame]');
-    if (!canvas || !frame || !canvas.getContext('2d')) return; // no canvas: the screenshot stays
-    const $ = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel);
-    const stage = new LiveStage(canvas);
-    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    stage.reduceMotion = still;
-    const list = $('[data-who]');
-    const num = $('[data-n]');
-    const unit = $('[data-unit]');
-    const bars = (['sitting', 'standing', 'walking'] as const).map((k) => [k, root.querySelector<HTMLElement>(`[data-bar="${k}"]`)] as const);
-    // what each row said last, so a change can be marked
-    const said = new Map<string, string>();
-    const flashes = new Map<string, number>();
-    for (const li of list?.children ?? []) {
-      const el = li as HTMLElement;
-      said.set(el.dataset.id!, el.querySelector('.who__w')?.textContent ?? '');
-    }
-    const flash = (li: HTMLElement, moment: boolean) => {
-      const id = li.dataset.id!;
-      clearTimeout(flashes.get(id));
-      li.classList.add('is-flash');
-      li.classList.toggle('is-moment', moment);
-      flashes.set(id, window.setTimeout(() => li.classList.remove('is-flash', 'is-moment'), FLASH_MS));
-    };
+  /** WebGL is there (the 3D room needs it): asked once, of a canvas that is then let go */
+  function webgl() {
+    try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') ?? c.getContext('webgl')); } catch { return false; }
+  }
 
-    // the loop: the dashboard's simulation with its quiet stretches played faster, starting at the
-    // moment the no-JS picture shows. It is worked out when the browser is idle (or when the stage
-    // first plays), never as part of loading: until then the stage holds that first moment
-    const first = Number(root.dataset.start ?? 0);
-    let loop: Loop | null = null;
-    let tau = 0;
-    const ready = () => {
-      if (loop) return;
-      loop = loopOf(simulatedLive);
-      tau = loop.find(first);
-    };
-    if (typeof requestIdleCallback === 'function') requestIdleCallback(ready, { timeout: 3000 });
-    else setTimeout(ready, 1500);
+  for (const root of document.querySelectorAll<HTMLElement>('[data-live-teaser]')) init(root);
 
-    // swap the screenshot for the live drawing
-    canvas.hidden = false;
-    $('[data-shot]')?.setAttribute('hidden', '');
-
-    let last = 0;
-    let visible = false;
-    let paused = false;
-    let raf = 0;
-    let timer = 0;
-    let sideAt = -Infinity;
-
-    const sample = () => simulatedLive(loop ? loop.at(tau) : first);
-    const running = () => visible && !paused && !document.hidden;
-
-    function show(now: number, side: boolean) {
-      const src = sample();
-      stage.set(src, now, 1);
-      if (side) renderSide(src);
-      stage.draw(now);
-    }
-    // about 30 drawings a second: the figures' walk and sway look the same, and a slow machine
-    // scrolling past the stage pays half as much for it (a drawing cost ~23 ms at 4x slowdown)
-    const FRAME_MS = 32;
-    let drawn = -Infinity;
-    function frameLoop(now: number) {
-      raf = 0;
-      if (!running()) return;
-      raf = requestAnimationFrame(frameLoop);
-      if (now - drawn < FRAME_MS) return;
-      drawn = now;
-      tau += Math.min(0.1, Math.max(0, now - last) / 1000);
-      last = now;
-      const side = now - sideAt > SIDE_MS;
-      if (side) sideAt = now;
-      show(now, side);
-    }
-    // reduced motion: the loop moves once a second instead of gliding
-    function step() {
-      timer = 0;
-      if (!running()) return;
-      tau += 1;
-      show(performance.now(), true);
-      timer = window.setTimeout(step, 1000);
-    }
-    function start() {
-      if (!running()) return;
-      ready();
-      if (still) { if (!timer) timer = window.setTimeout(step, 1000); }
-      else if (!raf) { last = performance.now(); raf = requestAnimationFrame(frameLoop); }
-    }
-    function stop() {
-      cancelAnimationFrame(raf); raf = 0;
-      clearTimeout(timer); timer = 0;
-    }
-    const redraw = () => { if (!raf) stage.draw(performance.now()); };
-
-    // the first frame is drawn at once, settled: the stage's own opening (corners closing in, labels
-    // snapping on) is dated a minute back, so a capture or a reader arriving later never finds it
-    // half-way; people confirmed later still lock on live
-    const t0 = performance.now();
-    stage.set(sample(), t0 - 60_000, 1);
-    renderSide(sample());
-    stage.draw(t0);
-    document.fonts?.ready.then(redraw);
-    new ResizeObserver(redraw).observe(canvas);
-    // it plays while a good part of the frame is on screen, so its first change is seen, not missed
-    new IntersectionObserver(([e]) => {
-      visible = e.isIntersecting && e.intersectionRatio >= 0.3;
-      if (visible) start(); else stop();
-    }, { threshold: [0, 0.3, 0.6] }).observe(frame);
-    document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); else start(); });
-
-    // pause / play: the drawing holds its last frame
-    const pause = $<HTMLButtonElement>('[data-pause]');
-    const pauseLabel = $('[data-pause-label]');
-    pause?.setAttribute('aria-pressed', 'false');
-    pause?.addEventListener('click', () => {
-      paused = !paused;
-      pause.setAttribute('aria-pressed', String(paused));
-      pause.setAttribute('aria-label', paused ? 'Play the live view' : 'Pause the live view');
-      if (pauseLabel) pauseLabel.textContent = paused ? 'Play' : 'Pause';
-      if (paused) stop(); else start();
-    });
-
-    // a figure and its row light up together: the figure gets the tracker's box, the row the brackets
-    const light = (id: number | null) => {
-      for (const li of list?.children ?? []) {
-        const on = (li as HTMLElement).dataset.id === String(id);
-        li.classList.toggle('is-lit', on);
-        li.classList.toggle('is-locked', on);
-      }
-    };
-    const hover = (id: number | null) => {
-      if (id === stage.hover) return;
-      stage.hover = id;
-      light(id);
-      redraw();
-    };
-    const at = (e: PointerEvent) => {
-      const box = canvas.getBoundingClientRect();
-      return stage.personAt(e.clientX - box.left, e.clientY - box.top);
-    };
-    // a mouse lights whoever it points at; a tap on a touch screen keeps its figure lit (its tracker
-    // box on the stage, its row in the list) until the next tap: a lifted finger "leaves" at once,
-    // which used to clear it before anyone could see it
-    let tapped: number | null = null;
-    canvas.addEventListener('pointermove', (e) => {
-      if (e.pointerType !== 'mouse') return;
-      const id = at(e);
-      hover(id);
-      canvas.style.cursor = id === null ? '' : 'crosshair';
-    });
-    canvas.addEventListener('pointerdown', (e) => {
-      if (e.pointerType === 'mouse') { hover(at(e)); return; }
-      const id = at(e);
-      tapped = id === tapped ? null : id;
-      hover(tapped);
-    });
-    canvas.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') hover(tapped); });
-    list?.addEventListener('pointerover', (e) => {
-      const li = (e.target as Element).closest<HTMLElement>('[data-id]');
-      if (li) hover(Number(li.dataset.id));
-    });
-    list?.addEventListener('pointerleave', () => hover(null));
-
-    // the side: how many and who is in view, keyed by id so rows stay put
-    // the side: how many and who is in view, keyed by id so rows stay put. It writes only what has
-    // changed (a quiet stretch costs the page no style or layout work at all)
-    function renderSide(src: LiveSource) {
-      const c = countsOf(src);
-      if (num && num.textContent !== String(c.inView)) {
-        num.textContent = String(c.inView);
-        if (!still) { num.classList.remove('is-rolling'); void num.offsetWidth; num.classList.add('is-rolling'); }
-      }
-      const u = `${c.inView === 1 ? 'person' : 'people'} in view`;
-      if (unit && unit.textContent !== u) unit.textContent = u;
-      for (const [k, bar] of bars) if (bar && bar.style.flexGrow !== String(c[k])) bar.style.flexGrow = String(c[k]);
-      if (!list) return;
-      const rows = new Map([...list.children].map((li) => [(li as HTMLElement).dataset.id!, li as HTMLElement]));
-      const keep = new Set<string>();
-      // new rows need this component's scoping attribute, or its styles would not reach them
-      const cid = list.getAttributeNames().find((a) => a.startsWith('data-astro-cid'));
-      const make = (tag: string, cls: string) => {
-        const el = document.createElement(tag);
-        el.className = cls;
-        if (cid) el.setAttribute(cid, '');
-        return el;
-      };
-      const order = listOrder(src.people);
-      for (const p of order) {
-        const id = String(p.id);
-        keep.add(id);
-        let li = rows.get(id);
-        const fresh = !li;
-        if (!li) {
-          li = make('li', 'who__row lock-on');
-          li.dataset.id = id;
-          const idEl = make('span', 'who__id');
-          idEl.textContent = `P${p.id}`;
-          const dotEl = make('i', 'dot');
-          dotEl.setAttribute('aria-hidden', 'true');
-          li.append(idEl, dotEl, make('span', 'who__w'), make('span', 'who__t'));
-        }
-        li.classList.toggle('is-new', !p.confirmed);
-        const lit = stage.hover === p.id;
-        li.classList.toggle('is-lit', lit);
-        li.classList.toggle('is-locked', lit);
-        const [, dot, w, t] = [...li.children] as HTMLElement[];
-        const dc = `dot c-${p.confirmed ? (p.posture ?? 'unreadable') : 'unreadable'}`;
-        if (dot.className !== dc) dot.className = dc;
-        const words = whoWords(p);
-        if (w.textContent !== words) w.textContent = words;
-        const d = shortDur(p.postureS);
-        if (t.textContent !== d) t.textContent = d;
-        if (fresh) list.append(li);
-        if (fresh || said.get(id) !== words) flash(li, !!p.moment);
-        said.set(id, words);
-      }
-      for (const [id, li] of rows) if (!keep.has(id)) { li.remove(); said.delete(id); }
-      // keep the list in the order it is read (counted first, then by number), moving only what moved
-      const want = order.map((p) => String(p.id));
-      const have = [...list.children].map((li) => (li as HTMLElement).dataset.id);
-      if (want.join() !== have.join()) for (const id of want) list.append(list.querySelector(`[data-id="${id}"]`)!);
-    }
-
-    const cta = root.querySelector<HTMLElement>('[data-magnetic]');
+  function init(root: HTMLElement) {
+    const q = <T extends Element = HTMLElement>(sel: string) => root.querySelector(sel) as T | null;
+    const frame = q('[data-frame]');
+    const player = q('[data-player]');
+    const card = q('[data-log-card]');
+    const list = q('[data-list]');
+    const cta = q('[data-magnetic]');
     if (cta) magnetic(cta);
-
+    if (!frame || !player || !card || !list) return;
     // the frame's own lock-on: once, as it comes into view (never under reduced motion: onArrive skips it)
     onArrive(frame, (el) => {
       el.classList.add('is-locked');
       window.setTimeout(() => el.classList.remove('is-locked'), 1700);
     });
+    const canvas = q<HTMLCanvasElement>('[data-canvas]');
+    const controls = q('[data-controls]');
+    if (!canvas || !canvas.getContext('2d')) { if (controls) controls.hidden = true; return; } // the picture and the full log stay
+
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const START = Number(root.dataset.start ?? 0);
+    const T0 = Number(root.dataset.t0 ?? 0);
+    let loop: Loop;
+    try { loop = loopFrom(JSON.parse(q('[data-loop]')?.textContent ?? '') as LoopData); }
+    catch { loop = loopFrom({ cycle: LOOP, origin: START, spans: [[LOOP, LOOP, 1, 1, 1, 0]] }); }
+
+    const stage = new LiveStage(canvas) as Stage;
+    stage.reduceMotion = reduce;
+    // the sample in 3D (stage3d.ts) where WebGL works and the reader has not asked to save data; the
+    // built picture (a still of the same moment) stays up until it is ready, so nothing swaps styles
+    const gl = q<HTMLCanvasElement>('[data-gl]');
+    const want3d = !!gl && webgl() && !(navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
+    let first: LiveSource | null = null;
+    try { first = JSON.parse(q('[data-first]')?.textContent ?? 'null') as LiveSource | null; } catch { first = null; }
+
+    // the log: printing on the story's clock (motion), or the whole pass at rest (reduced motion)
+    const printer = new Printer(list, { max: KEEP, motion: () => !reduce });
+    const line = (w: Written) => lineOf(w, LOOP, T0);
+    if (!reduce) {
+      card.dataset.mode = 'rolling';
+      printer.reset(latest(ROWS, LOOP, START, KEEP).map(line));
+    }
+
+    // the first moment, exactly as the page was built (the one the picture shows), is drawn at once;
+    // the simulation that moves it loads only as the teaser comes near the screen
+    let redrawNow = () => stage.draw(performance.now());
+    const redraw = () => redrawNow();
+    if (first) {
+      // settled: the stage's opening (corners closing in, labels snapping on) is dated a minute
+      // back, so a capture or a reader arriving later never finds it half-way. In 2D it is drawn at
+      // once; for the 3D room the built picture stays up until the room is ready (play())
+      const t0 = performance.now();
+      stage.set(first, t0 - 60_000, 1);
+      if (!want3d) {
+        canvas.hidden = false;
+        q('[data-shot]')?.setAttribute('hidden', '');
+        stage.draw(t0);
+      }
+    }
+    document.fonts?.ready.then(redraw);
+    new ResizeObserver(redraw).observe(canvas);
+    // the simulation arrives while the reader is still scrolling towards it: the player is set up
+    // when the browser is next idle (soon after, at the latest), never in the middle of a frame
+    const idle = (fn: () => void) => (typeof requestIdleCallback === 'function' ? requestIdleCallback(fn, { timeout: 600 }) : window.setTimeout(fn, 200));
+    const near = new IntersectionObserver(([e]) => {
+      if (!e.isIntersecting) return;
+      near.disconnect();
+      import('../lib/live').then((sim) => idle(() => play(sim))).catch(() => { /* the built moment stays */ });
+    }, { rootMargin: NEAR });
+    near.observe(frame);
+
+    function play(sim: typeof import('../lib/live')) {
+      const $ = q;
+      const clockEl = $('[data-clock]');
+      const caption = $('[data-caption]');
+      const say = $('[data-say]');
+      const fill = $('[data-fill]');
+      const head = $('[data-head]');
+      const toggle = $<HTMLButtonElement>('[data-play]');
+      const replay = $<HTMLButtonElement>('[data-replay]');
+      const chapterBtns = [...root.querySelectorAll<HTMLButtonElement>('[data-chapter]')];
+      const fade = $<HTMLCanvasElement>('[data-fade]');
+      const flyer = $('[data-fly]');
+      const scope = list!.getAttributeNames().filter((a) => a.startsWith('data-astro-cid'));
+
+      // the clocks: tau (real seconds into the loop), the story it shows (continuous seconds), and the
+      // people's own motion (gestures, typing), which keeps real time while the story is played faster
+      const chapters = CHAPTERS.map((c, i) => ({ ...c, i, a: loop.find(c.start), key: keyOf(c, ROWS) }));
+      let tau = 0;
+      let story = loop.at(tau);
+      let motion = story;
+      let touched = 0;
+      let visible = false, paused = reduce, done = false;
+      // held while a mouse moves over the picture or the log, or keyboard focus is in the player
+      let pointerIn = false, focusIn = false;
+      let raf = 0, timer = 0, last = 0, drawn = -Infinity;
+      let shown = -1;
+      let said = '';
+      let focusId: number | null = null;
+      let lit: number | null = null;
+
+      // a beat: the rows written together (half a story second apart at most), the person they are
+      // about, and when the stage holds that person in focus (real seconds into a pass)
+      const beats = (() => {
+        const order = ROWS.map((row, i) => ({ row, i })).sort((a, b) => a.row.at - b.row.at || a.i - b.i);
+        const out: { at: number; person: number; from: number; until: number; lead: Written['row'] }[] = [];
+        let group: typeof order = [];
+        const close = () => {
+          if (!group.length) return;
+          const lead = leadOf(group.map(({ row, i }) => ({ row, i, pass: 0, t: row.at })))!.row;
+          const at = loop.find(group[0].row.at);
+          const moment = group.find(({ row }) => row.kind === 'change' && (row.label === 'sit down' || row.label === 'stand up'));
+          const from = Math.min(at - LEAD_S, moment ? loop.find(moment.row.start) - 0.2 : Infinity);
+          out.push({ at, person: lead.person, from, until: loop.find(group[group.length - 1].row.at) + AFTER_S, lead });
+          group = [];
+        };
+        for (const g of order) { if (group.length && g.row.at - group[0].row.at > 0.5) close(); group.push(g); }
+        close();
+        return out;
+      })();
+
+      const sample = () => sim.simulatedLive(story, motion);
+      // the 3D room under the stage, once loaded; `cur` is the snapshot the stage was last given
+      let room: import('../scripts/stage3d').Room3D | null = null;
+      let cur: LiveSource | null = first;
+      const paint = (now: number) => {
+        stage.draw(now);
+        if (room && cur) room.render(story, motion, cur, stage.mapping(), stage.focus ?? null, now, reduce);
+      };
+      // the loop holds on the built moment until the stage is shown (the 3D room may still be loading)
+      let revealed = false;
+      const running = () => revealed && visible && !paused && !pointerIn && !focusIn && !done && !document.hidden;
+      const inPass = () => tau - Math.floor(tau / loop.length) * loop.length;
+
+      /** the chapter at real second u of a pass: the last one begun */
+      const chapterAt = (u: number) => {
+        let c = chapters[0];
+        for (const ch of chapters) if (ch.a <= u + 1e-6) c = ch;
+        return c;
+      };
+
+      function setFocus(id: number | null) {
+        if (focusId === id) return;
+        focusId = id;
+        stage.focus = id;
+      }
+      /** the person in focus at real second u of a pass, if they are in view */
+      function focusFor(u: number, src: LiveSource) {
+        if (reduce) return;
+        const len = loop.length;
+        let id: number | null = null;
+        for (const b of beats) {
+          const from = b.from, until = b.until;
+          const inside = (u >= from && u <= until) || (u + len >= from && u + len <= until) || (u - len >= from && u - len <= until);
+          if (inside) id = b.person;
+        }
+        setFocus(id !== null && src.people.some((p) => p.id === id) ? id : null);
+      }
+
+      function ui() {
+        const u = inPass();
+        const p = done ? 1 : u / loop.length;
+        if (fill) fill.style.transform = `scaleX(${p.toFixed(4)})`;
+        if (head) head.style.transform = `translateX(${(p * 100).toFixed(2)}%)`;
+        const t = clock(T0 + story);
+        if (clockEl && clockEl.textContent !== t) clockEl.textContent = t;
+        const ch = chapterAt(u);
+        if (ch && ch.i !== shown) {
+          shown = ch.i;
+          chapterBtns.forEach((b, i) => { if (i === ch.i) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current'); });
+          if (!reduce) setCaption(ch.name);
+        }
+      }
+      function setCaption(text: string) {
+        if (caption && caption.textContent !== text) caption.textContent = text;
+      }
+
+      /** Rows written since the last frame print on top. A sit down or stand up waits for its chip:
+       *  once the stage has shown it a moment, the chip flies into the row (or, if no chip comes,
+       *  the row prints by itself). Rows written meanwhile queue behind it, so the order holds. */
+      const chips = typeof stage.chipAt === 'function';
+      const flies = (w: Written, src: LiveSource) => chips && !!flyer && w.row.kind === 'change'
+        && (w.row.label === 'sit down' || w.row.label === 'stand up') && src.people.some((p) => p.id === w.row.person);
+      let queue: Written[] = [];
+      let pending: { w: Written; since: number; seen: number } | null = null;
+      function print(batch: Written[], now: number, src: LiveSource) {
+        queue.push(...batch);
+        if (pending) {
+          const chip = stage.chipAt!(now);
+          const mine = !!chip && chip.id === pending.w.row.person;
+          if (mine && !pending.seen) pending.seen = now;
+          if (mine && visible && now - pending.seen >= CHIP_SHOW_MS) { const w = pending.w; pending = null; printNow([w], now, stage.chipAt!(now, true)); }
+          else if (now - pending.since > CHIP_WAIT_MS) { const w = pending.w; pending = null; printNow([w], now, null); }
+          else return;
+        }
+        while (queue.length) {
+          const i = queue.findIndex((w) => flies(w, src));
+          const upto = i < 0 ? queue.length : i;
+          if (upto) printNow(queue.splice(0, upto), now, null);
+          if (i < 0) break;
+          pending = { w: queue.shift()!, since: now, seen: 0 };
+          break;
+        }
+      }
+      function printNow(batch: Written[], now: number, chip: Chip | null) {
+        if (!batch.length) return;
+        const lead = leadOf(batch)!;
+        const hold = chip && chip.id === lead.row.person ? line(lead).key : null;
+        const made = printer.print([...batch].reverse().map(line), hold);
+        if (hold && chip) fly(chip, made.get(hold), hold);
+        // the caption repeats a moment, an arrival or a departure (a row that closes a stretch would
+        // read as if it were still going on)
+        const moment = leadOf(batch.filter((w) => isMomentRow(w.row)));
+        if (moment) setCaption(`${chapterAt(inPass())?.name ?? ''} · ${sentenceOf(moment.row)}`);
+        if (lit !== null) light(lit);
+      }
+
+      function fly(chip: Chip, li: HTMLElement | undefined, key: string) {
+        if (!li || !flyer) { printer.release(key); return; }
+        const host = player!.getBoundingClientRect();
+        const cb = canvas!.getBoundingClientRect();
+        const target = (li.querySelector('.lrow__p') ?? li).getBoundingClientRect();
+        flyer.textContent = chip.text;
+        for (const a of scope) flyer.setAttribute(a, '');
+        // the same chip as on the stage: its size, and the smaller one on a phone-sized stage
+        flyer.classList.toggle('is-tiny', (chip.h ?? 26) < 24);
+        if (chip.w && chip.h) { flyer.style.width = `${chip.w}px`; flyer.style.height = `${chip.h}px`; }
+        flyer.hidden = false;
+        const w = flyer.offsetWidth, h = flyer.offsetHeight;
+        const x0 = cb.left - host.left + chip.x - w / 2, y0 = cb.top - host.top + chip.y - h / 2;
+        const x1 = target.left - host.left - 6, y1 = target.top - host.top + (target.height - h) / 2;
+        const go = flyer.animate([
+          { transform: `translate(${x0}px, ${y0}px)`, opacity: 1 },
+          { transform: `translate(${x1}px, ${y1}px)`, opacity: 1, offset: 0.82 },
+          { transform: `translate(${x1}px, ${y1}px)`, opacity: 0 },
+        ], { duration: FLY_MS, easing: 'cubic-bezier(0.65, 0, 0.35, 1)', fill: 'forwards' });
+        window.setTimeout(() => printer.release(key), FLY_MS * 0.72);
+        go.finished.then(() => { flyer.hidden = true; }, () => { flyer.hidden = true; });
+      }
+
+      function frameLoop(now: number) {
+        raf = 0;
+        if (!running()) return;
+        raf = requestAnimationFrame(frameLoop);
+        if (now - drawn < FRAME_MS) return;
+        drawn = now;
+        const dt = Math.min(0.1, Math.max(0, now - last) / 1000);
+        last = now;
+        advance(dt, now);
+      }
+      /** reduced motion, playing because the reader asked: the story moves once a second */
+      function step() {
+        timer = 0;
+        if (!running()) return;
+        advance(1, performance.now());
+        timer = window.setTimeout(step, 1000);
+      }
+      function advance(dt: number, now: number) {
+        let next = tau + dt;
+        // three passes nobody touched: rest on the end of the last one, with Replay
+        if (Math.floor(next / loop.length) - touched >= PASSES) {
+          next = (touched + PASSES) * loop.length;
+          done = true;
+        }
+        tau = next;
+        motion += dt;
+        const s = loop.at(tau);
+        const batch = reduce ? [] : writtenBetween(ROWS, LOOP, story, s);
+        story = s;
+        const src = sample();
+        focusFor(inPass(), src);
+        stage.set(src, now, 1);
+        cur = src;
+        paint(now);
+        if (!reduce) print(batch, now, src);
+        if (reduce) markChapter(chapterAt(inPass()).i);
+        ui();
+        if (done) rest();
+      }
+      function start() {
+        if (!running()) return;
+        if (reduce) { if (!timer) timer = window.setTimeout(step, 1000); }
+        else if (!raf) { last = performance.now(); raf = requestAnimationFrame(frameLoop); }
+      }
+      function stop() {
+        cancelAnimationFrame(raf); raf = 0;
+        clearTimeout(timer); timer = 0;
+      }
+      // a new size, the fonts, a hover while still: drawn again (while it plays, the next frame does it)
+      redrawNow = () => { if (!raf) paint(performance.now()); };
+
+      /** the loop rests on its last frame: Replay takes Pause's place */
+      function rest() {
+        stop();
+        if (toggle) toggle.hidden = true;
+        if (replay) replay.hidden = false;
+        setFocus(null);
+        redraw();
+      }
+
+      // ---------------------------------------------------------------- jumping (chapters, Replay)
+      /** show real second `to` of the loop at once: the stage cross-fades, the log is as it stood then */
+      function jump(to: number, fadeIt = true) {
+        const now = performance.now();
+        if (fadeIt && visible) crossfade();
+        tau = Math.max(0, to);
+        story = loop.at(tau);
+        done = false;
+        const src = sample();
+        // a cut, not a walk: the stage starts again from this moment, settled
+        stage.set(null, now, 1);
+        stage.set(src, now - 60_000, 1);
+        cur = src;
+        if (reduce) {
+          const ch = chapterAt(inPass());
+          setFocus(ch.key.lead && src.people.some((p) => p.id === ch.key.lead!.person) ? ch.key.lead.person : null);
+          markChapter(ch.i);
+        } else {
+          queue = [];
+          pending = null;
+          printer.reset(latest(ROWS, LOOP, story, KEEP).map(line));
+          focusFor(inPass(), src);
+        }
+        paint(now);
+        shown = -1;
+        ui();
+        if (lit !== null) light(lit);
+      }
+      /** the old frame fades out over the new one (200 ms, opacity only; also under reduced motion) */
+      function crossfade() {
+        if (!fade || !canvas!.width) return;
+        fade.width = canvas!.width;
+        fade.height = canvas!.height;
+        const g = fade.getContext('2d');
+        if (room && gl) g?.drawImage(gl, 0, 0, fade.width, fade.height);
+        g?.drawImage(canvas!, 0, 0);
+        fade.hidden = false;
+        fade.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, easing: 'ease-out', fill: 'forwards' })
+          .finished.then(() => { fade.hidden = true; }, () => { fade.hidden = true; });
+      }
+      /** reduced motion: the still's chapter, its rows marked in the whole log, a caption */
+      function markChapter(i: number) {
+        const ch = chapters[i];
+        if (!ch) return;
+        for (const li of list!.querySelectorAll<HTMLElement>('.lrow')) {
+          const at = Number(li.dataset.at);
+          li.classList.toggle('is-current', at >= ch.start && at <= ch.end);
+        }
+        setCaption(ch.key.lead ? `${ch.name} · ${sentenceOf(ch.key.lead)}` : ch.name);
+      }
+      function goChapter(i: number, announce = true) {
+        const n = chapters.length;
+        if (!n) return;
+        const k = ((i % n) + n) % n;
+        const ch = chapters[k];
+        const pass = Math.floor(tau / loop.length) + (i >= n ? 1 : i < 0 ? -1 : 0);
+        // reduced motion shows each chapter's moment; with motion the chapter plays from its start
+        const at = reduce ? loop.find(ch.key.t) : ch.a;
+        jump(Math.max(0, pass) * loop.length + at, announce);
+        touched = Math.floor(tau / loop.length);
+        if (announce) tell(`${ch.name}. ${ch.key.lead ? `${sentenceOf(ch.key.lead)}.` : ''}`.trim());
+      }
+      function tell(text: string) {
+        if (!say) return;
+        said = said === text ? `${text} ` : text;
+        say.textContent = said;
+      }
+
+      // ---------------------------------------------------------------- controls
+      const setPaused = (v: boolean) => {
+        paused = v;
+        toggle?.setAttribute('aria-pressed', String(v));
+        if (v) { stop(); return; }
+        // Play, pressed: the reader has decided, so keyboard focus inside no longer holds it
+        focusIn = false;
+        if (reduce) setFocus(null);
+        start();
+      };
+      const touch = () => { touched = Math.floor(tau / loop.length); };
+      toggle?.addEventListener('click', () => { touch(); setPaused(!paused); });
+      replay?.addEventListener('click', () => {
+        replay.hidden = true;
+        if (toggle) { toggle.hidden = false; toggle.focus(); }
+        touched = Math.floor(tau / loop.length);
+        done = false;
+        setPaused(false);
+      });
+      const current = () => chapterAt(inPass()).i;
+      $('[data-prev]')?.addEventListener('click', () => {
+        const ch = chapters[current()];
+        // well into a chapter, Previous starts it again; near its start, it goes to the one before
+        const into = inPass() - (reduce ? loop.find(ch.key.t) : ch.a);
+        goChapter(!reduce && into > 2 ? current() : current() - 1);
+      });
+      $('[data-next]')?.addEventListener('click', () => goChapter(current() + 1));
+      chapterBtns.forEach((b, i) => b.addEventListener('click', () => goChapter(i)));
+      controls?.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowLeft') { e.preventDefault(); $<HTMLButtonElement>('[data-prev]')?.click(); }
+        if (e.key === 'ArrowRight') { e.preventDefault(); $<HTMLButtonElement>('[data-next]')?.click(); }
+      });
+
+      // it holds while a mouse moves over the picture or the log (the page scrolling under a resting
+      // pointer is not a reader pointing) or keyboard focus is in the player, and carries on after
+      const holdPointer = (v: boolean) => {
+        if (pointerIn === v) return;
+        pointerIn = v;
+        if (v) stop(); else start();
+      };
+      for (const zone of [canvas!.parentElement, card!]) {
+        zone?.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' && (e.movementX || e.movementY)) holdPointer(true); });
+        zone?.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') holdPointer(false); });
+      }
+      player!.addEventListener('focusin', (e) => {
+        // a click focuses a button too: only keyboard focus holds it
+        if (focusIn || !(e.target as Element).matches(':focus-visible')) return;
+        focusIn = true;
+        stop();
+      });
+      player!.addEventListener('focusout', (e) => {
+        if (!focusIn || player!.contains(e.relatedTarget as Node | null)) return;
+        focusIn = false;
+        start();
+      });
+      player!.addEventListener('pointerdown', touch);
+      player!.addEventListener('keydown', touch);
+
+      // ---------------------------------------------------------------- figures and rows, both ways
+      function light(id: number | null) {
+        lit = id;
+        stage.hover = id;
+        for (const li of list!.querySelectorAll<HTMLElement>('.lrow')) li.classList.toggle('is-lit', id !== null && li.dataset.person === String(id));
+        redraw();
+      }
+      const at = (e: PointerEvent) => {
+        const box = canvas!.getBoundingClientRect();
+        return stage.personAt(e.clientX - box.left, e.clientY - box.top);
+      };
+      let tapped: number | null = null;
+      canvas!.addEventListener('pointermove', (e) => {
+        if (e.pointerType !== 'mouse') return;
+        const id = at(e);
+        if (id !== lit) light(id);
+        canvas!.style.cursor = id === null ? '' : 'crosshair';
+      });
+      canvas!.addEventListener('pointerdown', (e) => {
+        if (e.pointerType === 'mouse') return;
+        const id = at(e);
+        tapped = id === tapped ? null : id;
+        light(tapped);
+      });
+      canvas!.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') light(tapped); });
+      list!.addEventListener('pointerover', (e) => {
+        const li = (e.target as Element).closest<HTMLElement>('.lrow');
+        if (li && e.pointerType === 'mouse') light(Number(li.dataset.person));
+      });
+      list!.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') light(tapped); });
+      list!.addEventListener('click', (e) => {
+        const li = (e.target as Element).closest<HTMLElement>('.lrow');
+        if (!li || matchMedia('(hover: hover)').matches) return;
+        const id = Number(li.dataset.person);
+        tapped = id === tapped ? null : id;
+        light(tapped);
+      });
+
+      // ---------------------------------------------------------------- when it plays
+      new IntersectionObserver(([e]) => {
+        const need = Math.min(0.5, (0.85 * innerHeight) / Math.max(1, e.boundingClientRect.height));
+        visible = e.isIntersecting && e.intersectionRatio >= need;
+        if (visible) start(); else stop();
+      }, { threshold: [0, 0.2, 0.35, 0.5, 0.65] }).observe(frame!);
+      document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); else start(); });
+
+      // the first look: with motion, the moment the page was built with, ready to play; under reduced
+      // motion, a still of the chapter with the first sit down or stand up (else the first chapter)
+      const reveal = () => {
+        canvas!.hidden = false;
+        if (room && gl) gl.hidden = false;
+        q('[data-shot]')?.setAttribute('hidden', '');
+        revealed = true;
+        paint(performance.now());
+        start();
+      };
+      if (want3d) {
+        import('../scripts/stage3d')
+          .then((m) => m.Room3D.load(gl!))
+          .then((r) => { room = r; stage.external = !!r; reveal(); }, () => reveal());
+      } else reveal();
+      if (reduce) {
+        toggle?.setAttribute('aria-pressed', 'true');
+        const still = chapters.find((c) => c.key.lead?.kind === 'change') ?? chapters[0];
+        if (still) goChapter(still.i, false);
+      } else {
+        // the built moment is already on the stage; without it, the first frame is drawn now
+        if (!first) { cur = sample(); stage.set(cur, performance.now() - 60_000, 1); paint(performance.now()); }
+        ui();
+      }
+    }
   }
 </script>

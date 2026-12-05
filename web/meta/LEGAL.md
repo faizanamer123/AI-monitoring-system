@@ -103,6 +103,8 @@ Readiness score requested by the caller (best-effort, not a legal opinion):
 ### Third-party licences
 | Component | Used for / shipped as | Licence | Evidence | Public project site | Commercial offer |
 |---|---|---|---|---|---|
+| Quaternius low-poly people (5 models) | the simulated live view in 3D; shipped in `public/models/people/` | CC0 1.0 | quaternius.com pack pages and Poly Pizza pages, read 2026-12-05, copies in `demo/licences/quaternius/`; `public/models/people/LICENSE.txt` | fine (credit given as a courtesy) | fine |
+| three.js 0.180.0 | the 3D view (`src/scripts/stage3d.ts`), bundled into the site | MIT | `node_modules/three/LICENSE`, shipped as `public/licenses/three.js-LICENSE.txt` (the minified bundle drops comments) | fine with the notice shipped | fine with the notice shipped |
 | MM-Office | tuning and scoring the rules (`evaluate_office.py`, `tune_office.py`); not redistributed | Other (Non-Commercial); full terms in LICENSE.pdf | zenodo.org/records/6088572, fetched 2026-12-02; `fetch_mm_office.py:17`, `:28` | not shipped; the site states non-commercial (3× on `/`) | lawyer (L-11) |
 | MEVA | trained `models/skeleton_tcn.pt` (committed); scoring (`evaluate_meva.py`) | CC BY-4.0 | mevadata.org, fetched 2026-12-02 (licence file not fetched); commit 1dda21d | credit missing in README (L-8) | credit; terms via lawyer |
 | EgoHands | hand detectors; `metadata.mat` and `pipeline_demo.jpg` committed | UNVERIFIED (repository states none) | README:593-605 (citation only); `.gitignore:5-6`; archived page not fetchable | L-6 | L-6 and lawyer |

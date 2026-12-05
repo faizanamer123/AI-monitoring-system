@@ -371,6 +371,10 @@ a.link-arrow:not(:is(.on-ink, .section--ink, [data-sx-surface='dark']) *) { colo
 }
 .nav-cta.btn-cta { background: var(--hdr-cta-bg); color: var(--hdr-cta-fg); box-shadow: none; }
 .nav-cta.btn-cta:hover { background: var(--hdr-cta-hover); color: var(--hdr-cta-fg); }
+/* the page's own sample button is on screen (Layout.astro): the header's copy steps aside, its room kept */
+.nav-cta { transition: opacity 220ms ease, visibility 0s linear 0s; }
+.site-header.has-cta-twin .nav-cta { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 220ms ease, visibility 0s linear 220ms; }
+@media (prefers-reduced-motion: reduce) { .nav-cta, .site-header.has-cta-twin .nav-cta { transition: none; } }
 .icon-btn {
   display: inline-grid; place-items: center; width: 44px; height: 44px; border-radius: 999px; border: 0;
   background: transparent; color: inherit; cursor: pointer; transition: background-color var(--t-state) ease;
@@ -572,6 +576,9 @@ a.link-arrow:not(:is(.on-ink, .section--ink, [data-sx-surface='dark']) *) { colo
 
 /* without JavaScript the menu button cannot work, so show the links instead */
 html:not(.js) .menu-btn, html:not(.js) .term__copy, html:not(.js) .qcard__nav, html:not(.js) .js-only { display: none !important; }
+/* without JavaScript the header cannot follow the section under it, and its light words vanished
+   over the paper sections: it keeps its own ink at every width */
+html:not(.js) .site-header { background: var(--ink-0); }
 /* without JS there is no menu button: the links show as one row under the logo that scrolls
    sideways (wrapped, a second row of links spilled over the headline), on the header's own ink,
    and the page moves down by that one row */

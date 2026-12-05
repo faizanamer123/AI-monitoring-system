@@ -222,12 +222,42 @@ def blur_face(frame, person):
         frame[y1:y2, x1:x2] = cv2.GaussianBlur(frame[y1:y2, x1:x2], (k, k), 0)
 
 
+def label_box(frame, text, x1, y1, color, scale, thick, avoid=None):
+    """A filled label with dark text at the box's top-left corner: above the box when there is
+    room, else just inside its top edge (someone filling the frame top to bottom), and never past
+    the frame's right edge. Returns the label's rectangle (x1, y1, x2, y2).
+
+    avoid: rectangles of labels already drawn. A label that would overlap one of them is not
+    drawn (None is returned), and a drawn one is added to the list."""
+    h, w = frame.shape[:2]
+    (tw, th), base = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, scale, thick)
+    pad = max(2, round(th * 0.35))
+    lw, lh = tw + 2 * pad, th + base + 2 * pad
+    top = y1 - lh if y1 - lh >= 0 else max(0, y1)
+    top = min(top, max(0, h - lh))
+    left = max(0, min(x1, w - lw))
+    rect = (left, top, left + lw, top + lh)
+    if avoid is not None:
+        if any(rect[0] < b[2] and b[0] < rect[2] and rect[1] < b[3] and b[1] < rect[3] for b in avoid):
+            return None
+        avoid.append(rect)
+    cv2.rectangle(frame, (left, top), (left + lw, top + lh), color, -1)
+    cv2.putText(frame, text, (left + pad, top + pad + th), cv2.FONT_HERSHEY_SIMPLEX, scale,
+                (0, 0, 0), thick, cv2.LINE_AA)
+    return left, top, left + lw, top + lh
+
+
 def draw(frame, people, labels, activities, things, blur, flashing=None, partners=None):
+    # lines and words grow with the picture, so a 1080p or 4K recording reads like a 540p one
+    k = max(1.0, frame.shape[0] / 540)
+    line = max(1, round(k))
+    # two detections of one phone give two boxes whose labels print over each other ("cell phone
+    # ne"): a thing's label gives way to an earlier label of the same name; its box is still drawn
+    shown = {}
     for thing in things:
         x1, y1, x2, y2 = thing.box
-        cv2.rectangle(frame, (x1, y1), (x2, y2), (0, 220, 255), 1)
-        cv2.putText(frame, thing.name, (x1, max(y1 - 3, 10)), cv2.FONT_HERSHEY_SIMPLEX, 0.35,
-                    (0, 220, 255), 1, cv2.LINE_AA)
+        cv2.rectangle(frame, (x1, y1), (x2, y2), (0, 220, 255), line)
+        label_box(frame, thing.name, x1, y1, (0, 220, 255), 0.35 * k, line, shown.setdefault(thing.name, []))
     for person in people:
         if blur:
             blur_face(frame, person)
@@ -238,19 +268,23 @@ def draw(frame, people, labels, activities, things, blur, flashing=None, partner
         for a, b in SKELETON:
             if kp[a, 2] > 0.4 and kp[b, 2] > 0.4:
                 cv2.line(frame, tuple(int(v) for v in kp[a, :2]), tuple(int(v) for v in kp[b, :2]),
-                         color, 1, cv2.LINE_AA)
+                         color, line, cv2.LINE_AA)
         x1, y1, x2, y2 = person.box
-        cv2.rectangle(frame, (x1, y1), (x2, y2), color, 2)
+        cv2.rectangle(frame, (x1, y1), (x2, y2), color, max(2, round(2 * k)))
         text = f"P{person.track_id} {label}" + (f" | {activity}" if activity != UNKNOWN else "")
         if partners and person.track_id in partners:
             text += " | in conversation with " + ", ".join(f"P{i}" for i in sorted(partners[person.track_id]))
         if flashing and person.track_id in flashing:
-            cv2.putText(frame, flashing[person.track_id].upper(), (x1, min(y2 + 28, frame.shape[0] - 8)),
-                        cv2.FONT_HERSHEY_SIMPLEX, 0.9, (0, 0, 255), 2, cv2.LINE_AA)
-        (tw, th), _ = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, 0.45, 1)
-        cv2.rectangle(frame, (x1, y1 - th - 6), (x1 + tw + 4, y1), color, -1)
-        cv2.putText(frame, text, (x1 + 2, y1 - 4), cv2.FONT_HERSHEY_SIMPLEX, 0.45,
-                    (0, 0, 0), 1, cv2.LINE_AA)
+            # under the box, or just inside its bottom edge when it reaches the frame's
+            fs, ft = 0.9 * k, max(2, round(2 * k))
+            word = flashing[person.track_id].upper()
+            (fw, fh), _ = cv2.getTextSize(word, cv2.FONT_HERSHEY_SIMPLEX, fs, ft)
+            fy = y2 + fh + round(8 * k)
+            if fy > frame.shape[0] - round(6 * k):
+                fy = y2 - round(8 * k)
+            fx = max(0, min(x1, frame.shape[1] - fw))
+            cv2.putText(frame, word, (fx, fy), cv2.FONT_HERSHEY_SIMPLEX, fs, (0, 0, 255), ft, cv2.LINE_AA)
+        label_box(frame, text, x1, y1, color, 0.45 * k, line)
     return frame
 
 

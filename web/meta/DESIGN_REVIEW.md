@@ -367,3 +367,125 @@ wiped in with clip-path, both in the second after load when the page's scripts s
   - *Whole landing at 4× CPU*, the jury's scroll (100 px every 50 ms, 1440×900), two runs:
     p95 33.4–33.8 ms, p99 42 ms, at most 2 frames over 50 ms, no long tasks, layout shift 0. Load
     CLS is 0 on the landing (1440 and 390) and on Get started, and 0.0058 on the dashboard sample.
+- **Act 2 redrawn (owner, 2026-12-04).** The blur in act 2 turned the photo into a murky smear, and
+  the stick figures floated on it. Now:
+  - the same photo fades into a navy night copy: grayscale, sepia and a hue turn to the ink's blue,
+    darkened, as one fixed filter on its own layer, faded in by opacity, using the same file;
+  - a lighter vignette leaves the room readable, and an ink layer takes over as act 3 folds;
+  - each skeleton is drawn in its posture's colour (light on the night photo, full on the paper),
+    on the person it was read from.
+
+  The blur only racks the picture into focus on arrival. Checked on the build: e2e 40/40, axe 0
+  violations, the whole landing at 4× CPU p95 33.4–34 ms with no long tasks (unchanged).
+- **The simulated live view, rebuilt (owner, 2026-12-04).** Before, two rigid front-facing poses
+  with sine tweaks: P7 slid across on stiff legs, P2's stand-up was a pose swap, and the pair in
+  conversation faced the camera as two identical giants. Now:
+  - *Motion:* nine CMU motion-capture trials (walk, a recorded two-person conversation, seated,
+    typing, texting, picking up and answering a phone, sitting down and getting up), converted
+    offline by `web/scripts/mocap_clips.py` into `src/lib/sim/clips.data.ts` (45 KB, 14.5 KB
+    gzipped). They are spliced, crossfaded and foot-locked at run time (`src/lib/sim/`), deterministic
+    in t. Licence and credit: ASSETS.md, "Motion data"; the dashboard caption credits CMU.
+  - *Camera:* one pinhole matched to the drawn floor (horizon 0.38), mounted 2.6 m high so that P7
+    passing behind the pair stays a box of its own (at 2.1 m the monitor's `drop_nested` removes
+    it). People are about 20% smaller than at 2.1 m; on a phone the stage shows ID pills only.
+  - *Honesty:* `web/scripts/sample_rules.py` runs `office_monitor.Rules` over the sample's own points
+    at 10 fps. Every person and every label (posture, activity, conversation, moment, confirmed)
+    agree 100% over a full 96 s pass, with 1.5 s slack around each label change. A planted 20 s
+    error drops to 81% and fails. The old sample showed activities about 2 s before the monitor
+    would.
+  - *Teaser:* the first frame is drawn from built JSON at once; the simulation chunk (24.8 KB
+    gzipped, builder's figure) loads only within 1200 px of the screen. The 96 s story plays in
+    about 41 s per pass (21 visible changes, each held 1.7 s); gestures keep real time.
+  - *Checked on the build (coordinator):*
+    - `astro check` 0 errors; `npm test` 28/28; `npm run gate` PASS.
+    - e2e 40/40 in 3 of 4 runs. The first run failed one timing-sensitive test, "dashboard live:
+      rows written with EventStore appear without a reload" (desktop); it also failed for the
+      builder while the machine was busy. Not fixed: it passes on a quiet machine.
+    - axe: 0 violations on all three pages, at 1440 and 390, with motion and reduced motion.
+    - Whole landing at 4× CPU, the jury's scroll, three runs: p95 24.9–25.2 ms (was 33.4–34),
+      at most one frame over 50 ms, no long tasks, layout shift 0.
+    - Frames reviewed: the loop every 4 s, 15 fps strips of P7's walk, P2's stand-up and sit-down
+      (the phone hand stays at the ear while the other arm balances), the teaser at 1440 and 390,
+      reduced motion, and the no-JS picture.
+  - *Builder's figures, not re-measured:* the simulation costs 52 µs a frame for five people, and
+    the dashboard stage at 4× CPU has a p95 of 17.6 ms (was 41.7 ms) with no long tasks.
+  - *Not verified:* the far-side shading and the onion-skin trigger on real YOLO footage.
+- **The simulation, phase 2: "Lit room" and a live log (owner, 2026-12-04).** After web research
+  (`scratchpad/sim2/research-*.md`: about 30 products surveyed, 80 sources on placement, measured
+  rendering costs) and three rendered directions, the owner chose A and "stage + live log".
+  - *Renderer (`liveStage.ts`):* paper-white tapered bodies with a waist, neck and sphere head,
+    lit from above left, sized from the torso so sitting never thins anyone; the posture on the floor
+    (additive light pool, 2 px ring, contact shadow, a seat shadow under anyone seated); amber floor
+    pulses and a five-word chip for moments; conversations as a dotted arc on the floor; a 1€ display
+    filter (shimmer at rest 0.87 → 0.30 px, one frame of lag). New API: `focus`, `chipAt(now, take)`;
+    `view` on `LiveSource` frames the sample about 1.4× closer (real data shows the whole frame).
+    No `shadowBlur` or `ctx.filter`; about 0.55 ms of script per frame for five people. The object
+    boxes (laptop, phone) are no longer drawn; the activity stays in the labels.
+  - *Layout:* the landing's teaser is an ink stage (two thirds) beside a paper log of the same
+    height; four chapters (Comes in · Takes a call · Steps away · Phone again) with Pause, Previous
+    and Next; a 41.5 s loop whose first row prints at 2.7 s; it plays only when seen, holds while the
+    pointer or focus is inside, and rests on Replay after three untouched loops. Phones: stage,
+    controls, newest three rows. Reduced motion: no autoplay, a captioned still and the full log.
+    No JS: the still and all 20 rows as HTML. The dashboard's Right now gets the same stage and a
+    paper panel of the newest five rows (sample: the baked rows; live: the live log's own rows).
+  - *Story:* P5 leaves the conversation at 56 s, waits at the back of the room and rejoins P4 at
+    73.5 s (CMU 82_08 for the waiting stance). The rows are baked from the monitor's own rules: 20
+    per pass. `tests/live.test.ts`: "exactly one conversation" became "never more than one, exactly
+    one at the wrap, and at least 75% of the time" (the pair is apart for 17 s by design).
+  - *Coordinator fixes:* the log's time column shows when a row's stretch ended (the moment it can
+    print), so it reads in order; the no-JS picture was re-rendered at the stage's own size at 2×
+    (its labels were unreadable at 1920 CSS px shrunk to 540); without JavaScript the header kept a
+    transparent background on desktop and its light words vanished over paper sections (pre-existing;
+    it now keeps its ink at every width).
+  - *Checked on the build (coordinator):* `astro check` 0 errors; `npm test` 28/28; gate PASS;
+    `sample_rules.py` 100% on every person and label (PASS); e2e 40/40; axe 0 violations on all
+    three pages at 1440 and 390, with motion and reduced motion; the whole landing at 4× CPU, three
+    runs: p95 25.1–25.5 ms, no long tasks, layout shift 0.
+- **Landing restructure after the self-rating (owner, 2026-12-05).** Order: hero, A whole morning,
+  the live preview, How it works, Seven things it notices, Results, Privacy, the closing, FAQ (ink
+  and paper still alternate). Removed: the hero's act labels, the section labels over the live
+  preview, Results, Privacy and the FAQ, the numbers of the privacy statements (now a plain list) and
+  of the FAQ. New: `Closing.astro` ("Try it on a made-up day." with its brackets, the sample button,
+  "Open your dashboard" and "Get started" as links), replacing the three pictured cards. The menu
+  lists How it works before Capabilities; the e2e menu test was updated for that order on purpose.
+  Checked on the build: `astro check` 0 errors; `npm test` 28/28; gate PASS; e2e 40/40; axe 0
+  violations (three pages, 1440 and 390, motion and reduced); whole landing at 4× CPU, three runs:
+  p95 25.0–25.3 ms, no long tasks, layout shift 0; 722 words in the landing's main.
+- **The live view became the hero (owner, 2026-12-05).** `Hero.astro` renders `DashboardTeaser hero`:
+  an h1 in two lines (sized so "It writes down what happened," fits its eight columns), one
+  sentence and the sample button on the right, then the stage and the log. The stage's column is
+  two thirds of the width or, on a short screen, (100svh - header - 19rem) at 16:9, the log taking
+  the rest. Whole stage in the first screen, measured: 1440 × 900 (canvas ends at 844), 1366 × 768
+  (731), 1280 × 800 (754), 1280 × 720 (674), 1920 × 1080 (902), 1024 × 768 (671), 390 × 844 (707).
+  The log title is an h2 under the hero's h1 (the gate's heading order). `HeroStory.astro` is now
+  the film section after "A whole morning" (h2 "It starts with a picture.", no buttons, section
+  padding, a ResizeObserver re-measures its pin points). Order: hero, A whole morning, the film,
+  How it works, Seven things, Results, Privacy, the closing, FAQ. The e2e hero test now asks for the
+  button and the live view in the first screen, and checks the film after #how.
+  Checked on the build: `astro check` 0 errors; `npm test` 28/28; gate PASS; e2e 40/40; axe 0
+  violations (three pages, 1440 and 390, motion and reduced); whole landing at 4× CPU, three runs:
+  p95 25.4–25.6 ms, no long tasks while scrolling, layout shift 0.0002; at load, 4×, the long tasks
+  total about 620–650 ms with or without the simulation chunk (it adds none measurably).
+- **One "How it works" (owner, 2026-12-05).** The film (HeroStory.astro, id `how`) absorbed the five
+  steps: act 1 "...a box and a number, never a name", act 2 "Phones and computers near them are
+  found too", act 3 "Plain rules turn all that into rows: ...". HowItWorks.astro is off the page
+  (kept in the repo). The film's re-measure on page growth is now an idle read of its place only
+  (the flights are measured again only when the film itself resizes). Order: hero, A whole morning,
+  How it works, Results, Seven things it notices, FAQ, Privacy, the closing; menu How it works,
+  Results, Capabilities, Privacy (e2e menu test and the film's "after" point, now #results, updated).
+  Checked on the build: `astro check` 0 errors; `npm test` 28/28; gate PASS; e2e 40/40; axe 0
+  violations; 671 words, 9,281 px at 1440. Whole landing at 4× CPU, the jury's scroll: p95
+  25.1–26.4 ms over 16 runs; in about half of them one task of 50–85 ms at the first wheel, while the
+  live hero is on screen. A trace puts most of it in the frame's commit and (headless, software)
+  raster; scripts in it come to 3–9 ms. Tried and reverted: announcing the morning's room after the
+  next frame (worse, 61–85 ms). Not a measured problem in a GPU-rastered browser; not proven either.
+- **Each idea once (owner, 2026-12-05).** HeroStory.astro is a two-act film (picture, stick figures)
+  right after the hero; act 3 and its flights are gone (StoryVisual's scale still runs to 1, the film
+  stops at 0.5; its act marker shows 01 02 and its bar fills over two acts). The film's background
+  starts on the hero's ink so the two dark sections meet without a step. DayTimeline's caption is
+  the bridge "Plain rules turn what it sees into rows." The header's sample button hides while a
+  `[data-sample-cta]` button (hero, closing) intersects the viewport (Layout.astro, one
+  IntersectionObserver; opacity and visibility, none under reduced motion). The footer line is
+  "Roomlog". FAQS.home: SITTING_AND_CALL and CAMERAS (shared consts, also on their own pages),
+  hardware, commercial use. e2e: the hero test checks two acts, the film's "after" point at #log,
+  and the header's button hidden at the top.

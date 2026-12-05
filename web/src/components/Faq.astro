@@ -19,7 +19,6 @@ const [before, em, after] = star ? [star[1], star[2], star[3]] : [words.slice(0,
 <section class="section section--paper section--xl faq" id={id} aria-labelledby={`${id}-title`} data-sx-surface="light">
   <div class="container-wide faq__grid">
     <div class="faq__head">
-      <p class="eyebrow">FAQ</p>
       <h2 id={`${id}-title`}>{before}<em>{em}</em>{after}</h2>
     </div>
     <div class="faq__list">
@@ -38,32 +37,27 @@ const [before, em, after] = star ? [star[1], star[2], star[3]] : [words.slice(0,
   .faq__grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: clamp(1rem, 2vw, 2rem); row-gap: 2.5rem; align-items: start; }
   .faq__head { grid-column: 1 / span 4; display: grid; gap: 1.25rem; }
   .faq__head h2 em { color: var(--primary); }
-  .faq__list { grid-column: 6 / -1; counter-reset: q; border-top: 1px solid var(--paper-line); }
+  .faq__list { grid-column: 6 / -1; border-top: 1px solid var(--paper-line); }
 
-  .faq__item { counter-increment: q; border-bottom: 1px solid var(--paper-line); }
+  .faq__item { border-bottom: 1px solid var(--paper-line); }
   .faq__item summary {
-    display: grid; grid-template-columns: 2.75rem minmax(0, 1fr) 20px; align-items: center; gap: 0.5rem 1rem;
+    display: grid; grid-template-columns: minmax(0, 1fr) 20px; align-items: center; gap: 0.5rem 1rem;
     min-height: 64px; padding: 0.95rem 0; cursor: pointer; list-style: none;
   }
   .faq__item summary::-webkit-details-marker { display: none; }
-  /* the number, drawn by CSS so the summary's first span stays the question */
-  .faq__item summary::before {
-    content: counter(q, decimal-leading-zero); grid-column: 1; grid-row: 1; align-self: baseline;
-    font-family: var(--font-mono); font-size: var(--fs-label); letter-spacing: 0.08em; color: var(--muted);
-  }
   .faq__q {
-    grid-column: 2; grid-row: 1; align-self: baseline; font-size: var(--fs-lead); font-weight: 600; line-height: 1.35;
+    grid-column: 1; grid-row: 1; align-self: baseline; font-size: var(--fs-lead); font-weight: 600; line-height: 1.35;
     letter-spacing: -0.012em; color: var(--text); transition: color var(--t-hover) ease;
   }
   .faq__item summary:hover .faq__q { color: var(--primary-dark); }
   .faq__item summary:focus-visible { outline-offset: 4px; }
-  .faq__sign { grid-column: 3; grid-row: 1; align-self: center; position: relative; width: 16px; height: 16px; justify-self: end; color: var(--text); }
+  .faq__sign { grid-column: 2; grid-row: 1; align-self: center; position: relative; width: 16px; height: 16px; justify-self: end; color: var(--text); }
   .faq__sign::before, .faq__sign::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 1.5px; background: currentColor; translate: 0 -50%; transition: rotate 300ms var(--ease-lock); }
   .faq__sign::after { rotate: 90deg; }
   .faq__item[open] .faq__sign::after { rotate: 0deg; }
   /* the padding sits on the answer's text, so the answer's own box can close all the way to 0 */
   .faq__a { min-height: 0; }
-  .faq__a p { max-width: calc(62ch + 2.75rem + 1rem + 2.25rem); padding: 0 2.25rem 1.6rem calc(2.75rem + 1rem); font-size: var(--fs-body); line-height: 1.65; color: var(--text-2); }
+  .faq__a p { max-width: calc(62ch + 2.25rem); padding: 0 2.25rem 1.6rem 0; font-size: var(--fs-body); line-height: 1.65; color: var(--text-2); }
   .faq__a :global(code) { font-size: var(--fs-mono); }
 
   /* where the browser can, the answer opens smoothly; elsewhere it simply appears */
@@ -83,7 +77,7 @@ const [before, em, after] = star ? [star[1], star[2], star[3]] : [words.slice(0,
     .faq__list { grid-column: 1 / -1; }
   }
   @media (max-width: 600px) {
-    .faq__item summary { grid-template-columns: 2.25rem minmax(0, 1fr) 16px; gap: 0.5rem 0.75rem; }
-    .faq__a p { padding: 0 0 1.4rem calc(2.25rem + 0.75rem); }
+    .faq__item summary { grid-template-columns: minmax(0, 1fr) 16px; gap: 0.5rem 0.75rem; }
+    .faq__a p { padding: 0 0 1.4rem 0; }
   }
 </style>

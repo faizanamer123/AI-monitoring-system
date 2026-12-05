@@ -1,5 +1,5 @@
 import type { APIRoute } from 'astro';
-import { BRANCH, BRANCH_URL, DOORS, MEVA_NOW, MM_OFFICE_HELD_OUT, ON_CALL, PHONE, SIT_STAND } from '../data/facts';
+import { BRANCH, BRANCH_URL, DOORS, MEVA_NOW, mevaSource, MM_OFFICE_HELD_OUT, ON_CALL, PHONE, SIT_STAND } from '../data/facts';
 import { url } from '../lib/url';
 import { FAQS } from '../data/faqs';
 
@@ -32,7 +32,8 @@ export const GET: APIRoute = ({ site }) => {
 ## Measured results (from the repository's commit messages and README)
 - Sit down / stand up, MEVA, 267 labelled events: posture rules + marked seats P ${f(rules.p)} R ${f(rules.r)} F1 ${f(rules.f1)}; opt-in skeleton TCN (--skeleton-model), offline test on unseen clips, P ${f(tcn.p)} R ${f(tcn.r)} F1 ${f(tcn.f1)} (${SIT_STAND.source})
 - Enter / exit F1, MEVA: frame edge ${f(DOORS.rows[0].edge)} / ${f(DOORS.rows[1].edge)}, marked door zones ${f(DOORS.rows[0].doors)} / ${f(DOORS.rows[1].doors)} (${DOORS.source})
-- On a call, MEVA, ${MEVA_NOW.calls.labelled} labelled, current rule at 960 px: ${MEVA_NOW.calls.found} found, ${MEVA_NOW.calls.falseAlarms} false alarms, precision ${f(MEVA_NOW.calls.p)}, recall ${f(MEVA_NOW.calls.r)} (${MEVA_NOW.source}); an earlier 640 px rule scored precision ${f(ON_CALL.after.p)} (${ON_CALL.source})
+- Today's defaults (pose model at 960 px, hand check on), MEVA, ${MEVA_NOW.clips} clips, overall score F1: phone use ${f(MEVA_NOW.phone)} (${mevaSource('phone')}); sit down / stand up ${f(MEVA_NOW.sitStand)} (${mevaSource('sitStand')}); enter / exit ${f(MEVA_NOW.enterExit)} (${mevaSource('enterExit')})
+- On a call, MEVA, ${MEVA_NOW.calls.labelled} labelled, rule at 960 px: ${MEVA_NOW.calls.found} found, ${MEVA_NOW.calls.falseAlarms} false alarms, precision ${f(MEVA_NOW.calls.p)}, recall ${f(MEVA_NOW.calls.r)} (${mevaSource('calls')}); a later run cut the false alarms to ${MEVA_NOW.callsLater.falseAlarms} without reporting the calls found (commit ${MEVA_NOW.callsLater.commit}); an earlier 640 px rule scored precision ${f(ON_CALL.after.p)} (${ON_CALL.source})
 - Phone use (calls and texting pooled), MEVA, 469 labelled, phones searched in per-person crops: wrists only F1 ${f(PHONE.wrists.f1)}; with the opt-in --hands F1 ${f(PHONE.withHands.f1)} (${PHONE.source})
 - MM-Office, 66 held-out recordings, one camera at a time, four event types: P ${f(MM_OFFICE_HELD_OUT.p)} R ${f(MM_OFFICE_HELD_OUT.r)} F1 ${f(MM_OFFICE_HELD_OUT.f1)} (${MM_OFFICE_HELD_OUT.source})
 - Scoring: a moment counts if it falls inside a labelled event of the same type widened by 2 s; a phone activity counts if it overlaps a labelled one. Matched by type and time, not by person.

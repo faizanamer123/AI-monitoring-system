@@ -88,7 +88,7 @@ const data = steps.map((x) => ({ slot: x.slot, time: x.time, rows: x.rows, box: 
 
     {lapse ? (
       <figure class="day__frame">
-        <figcaption class="day__cap"><span class="day__cam">camera0</span> Looked at, then thrown away.</figcaption>
+        <figcaption class="day__cap"><span class="day__cam">camera0</span> Plain rules turn what it sees into rows.</figcaption>
         <div class:list={['lapse', `tone-${toneOf(rest.label)}`]} role="img" aria-label={SLOTS[REST_SLOT].alt} data-frame style="--fx:0.46;--fy:0.62">
           <div class="lapse__canvas">
             {frames.map((f) => f.slot === REST_SLOT
@@ -112,7 +112,7 @@ const data = steps.map((x) => ({ slot: x.slot, time: x.time, rows: x.rows, box: 
       </figure>
     ) : (
       <figure class="day__frame">
-        <figcaption class="day__cap"><span class="day__cam">camera0</span> Looked at, then thrown away.</figcaption>
+        <figcaption class="day__cap"><span class="day__cam">camera0</span> Plain rules turn what it sees into rows.</figcaption>
         {shot ? (
           <Shot src={shot} alt={slot.alt} natural focus={[0.46, 0.62]} sizes="(max-width: 1099px) 100vw, 60vw"
             locks={[{ x: 522, y: 357, w: 378, h: 652, label: 'P3 sitting | working', tone: 'sitting' }]} class="day__shot" />

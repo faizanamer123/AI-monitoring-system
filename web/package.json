@@ -17,11 +17,13 @@
     "@fontsource-variable/fira-code": "5.3.0",
     "@fontsource-variable/fraunces": "5.3.0",
     "@fontsource-variable/manrope": "5.3.0",
-    "astro": "7.4.4"
+    "astro": "7.4.4",
+    "three": "0.180.0"
   },
   "devDependencies": {
     "@astrojs/check": "0.9.12",
     "@types/node": "24.19.2",
+    "@types/three": "0.180.0",
     "typescript": "6.0.3"
   }
 }

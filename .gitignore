@@ -93,3 +93,7 @@ video_results/
 !checkpoints/hand_gestures.pt
 !checkpoints/hand_gestures_unfinished.pt
 !yolo11n.pt
+
+# Demo-video footage: third-party stock clips, the monitor's annotated runs on them,
+# the cut clips, their contact sheets and manifest. Regenerable; not ours to publish.
+demo/

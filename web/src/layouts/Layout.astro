@@ -30,13 +30,14 @@ const NAME = 'Roomlog';
 const siteUrl = site ? new URL(url(), site).href : undefined;
 // node ids so the graph is one connected description, not unrelated nodes
 const ref = (name: string) => ({ '@id': `${siteUrl ?? ''}#${name}` });
-const OG_ALT = 'Roomlog: “It writes down what happened, not what it saw.” Beside the headline, a generated illustration of an office, with three people boxed in the monitor’s style: one sitting at a computer, one standing on a call, one walking.';
+const OG_ALT = 'Roomlog: “It writes down what happened, not what it saw.” Under the headline, the live view on simulated sample data: five people in 3D in an office, at desks and standing, each labelled with their number, beside the log of rows it writes.';
 
 // three pages: the landing page (sections below), /get-started/ and /dashboard/
 const nav = [
-  { href: url('#capabilities'), label: 'Capabilities' },
+  // in the landing page's own order (2026-12-05: the film is How it works; Results before Capabilities)
   { href: url('#how'), label: 'How it works' },
   { href: url('#results'), label: 'Results' },
+  { href: url('#capabilities'), label: 'Capabilities' },
   { href: url('#privacy'), label: 'Privacy' },
   // the dashboard itself (your own log, or a video you process there), not only the sample
   { href: url('dashboard/'), path: '/dashboard/', label: 'Dashboard' },
@@ -224,8 +225,8 @@ const graph = {
     <footer class="site-footer grain" data-sx-surface="dark">
       <div class="container-wide footer-top">
         <div class="footer-about">
-          <p class="footer-about__line">A list of what happened, <em>not a recording of it.</em></p>
-          <p>Roomlog is an office activity monitor for a webcam or a recorded video. Every number on this site comes from the project’s own tests and code.</p>
+          <p class="footer-about__line">Roomlog</p>
+          <p>An office activity monitor. Every number on this site comes from the project’s own tests and code.</p>
         </div>
         <div class="footer-links">
           <nav aria-label="Pages">
@@ -249,7 +250,7 @@ const graph = {
         </div>
       </div>
       <div class="container-wide footer-base">
-        <p>Photos on this site are generated illustrations, with boxes and labels drawn to show what the monitor marks. The stick figures at the top of the landing page are the pose model’s real output for its picture.</p>
+        <p>Photos on this site are generated illustrations, with boxes and labels drawn to show what the monitor marks. The stick figures in “How it works” are the pose model’s real output for its picture. The people in the simulated live view are 3D models by Quaternius (CC0), posed from the simulation’s body points.</p>
         <p>Built from the <code>office-monitor</code> branch.</p>
       </div>
     </footer>
@@ -263,6 +264,18 @@ const graph = {
       // header: transparent over the dark hero, a compact frosted bar once the page scrolls
       const header = document.querySelector<HTMLElement>('.site-header')!;
       onFrame((y) => header.classList.toggle('is-scrolled', y > 24));
+
+      // one button per screen: while a page's own "Explore with sample data" button is on screen (the
+      // landing's hero and its closing, [data-sample-cta]), the header's copy of it steps aside
+      const twins = document.querySelectorAll<HTMLElement>('[data-sample-cta]');
+      if (twins.length && 'IntersectionObserver' in window) {
+        const seen = new Set<Element>();
+        const twinIo = new IntersectionObserver((entries) => {
+          for (const e of entries) { if (e.isIntersecting) seen.add(e.target); else seen.delete(e.target); }
+          header.classList.toggle('has-cta-twin', seen.size > 0);
+        });
+        twins.forEach((el) => twinIo.observe(el));
+      }
 
       // the readout's clock is the visitor's own, to the minute
       const clock = header.querySelector<HTMLElement>('[data-clock]');

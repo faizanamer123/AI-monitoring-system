@@ -34,7 +34,7 @@
     },
     {
       "title": "Knees visible: read the thigh",
-      "text": "A knee at least 0.6 torso lengths below the hip means standing. At most 0.4 means sitting, because a seated thigh points forward and the knee sits nearly level with the hip. Anything in between is unknown."
+      "text": "A knee at most 0.4 torso lengths below the hip means sitting; at least 0.6 means standing; between is unknown. Facing the camera, a seated thigh points at the lens and looks short, so a thigh under 0.8 of the shin’s height also means sitting."
     },
     {
       "title": "Knees hidden: read the box",

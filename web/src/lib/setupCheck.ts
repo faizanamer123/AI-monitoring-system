@@ -104,7 +104,7 @@ export function recommend(a: Answers): Recommendation {
     caveats.push('The phone and call scores quoted here were measured with per-person crops (--objects person); the default whole-frame search was not scored for phones.');
   }
   if (a.goal === 'phones') {
-    caveats.push(`Calls are often missed: on MEVA the call rule found ${MEVA_NOW.calls.found} of ${MEVA_NOW.calls.labelled} calls, with ${MEVA_NOW.calls.falseAlarms} false alarms.`);
+    caveats.push(`Calls are often missed: on MEVA the call rule found ${MEVA_NOW.calls.found} of ${MEVA_NOW.calls.labelled} calls, with ${MEVA_NOW.calls.falseAlarms} false alarms (a later run cut those to ${MEVA_NOW.callsLater.falseAlarms}).`);
   }
 
   // 3. the trade-off

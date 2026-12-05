@@ -1,0 +1,20 @@
+The five people in the simulated live view
+==========================================
+
+Low-poly character models by Quaternius, released under CC0 1.0 (public domain):
+https://creativecommons.org/publicdomain/zero/1.0/
+
+  woman-jacket.glb    "Woman"               Animated Women Pack   https://poly.pizza/m/AQsd9ngvKU
+  woman-casual.glb    "Woman Casual"        Animated Women Pack   https://poly.pizza/m/jpKRgGDxhk
+  man-green-top.glb   "Man in Long Sleeves" Animated Men Pack     https://poly.pizza/m/DLptRuewTn
+  man-suit.glb        "Man in Suit"         Animated Men Pack     https://poly.pizza/m/mQnGoME1ez
+  man-blond.glb       "Man"                 Animated Men Pack     https://poly.pizza/m/fjHyMd5Wxw
+
+Packs: https://quaternius.com/packs/animatedmen.html and https://quaternius.com/packs/animatedwomen.html
+(February 2019), whose pages read "License CC0" and "free to use in personal and commercial
+projects"; each Poly Pizza page reads "Public Domain (CC0)" (uploaded 24 August 2021). Checked on
+5 December 2026; copies of those pages are kept with the project's demo licences.
+
+Changed for this site: the baked animations were removed (the figures are posed from the
+simulation's own body points instead), nothing else. Attribution is not required by CC0; this
+note is a courtesy.

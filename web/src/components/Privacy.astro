@@ -54,19 +54,18 @@ const md = (t: string) => t.split('`').map((part, i) => (i % 2 ? `<code>${esc(pa
 
   <div class="container-wide">
     <header class="keeps__head">
-      <p class="eyebrow keeps__eyebrow">Privacy</p>
       <h2 id="privacy-title" class="keeps__title">It still watches people.</h2>
       <p class="lead keeps__lead">Tell people in the room, and check local rules.</p>
     </header>
 
-    <ol class="keeps__list">
+    <ul class="keeps__list">
       {says.map((s, i) => (
         <li class="keeps__row" style={`--i:${i};--n:${s.claim.length}`}>
           <p class="keeps__claim">{s.claim}</p>
           <p class="keeps__note">{s.note}</p>
         </li>
       ))}
-    </ol>
+    </ul>
 
     <details class="files">
       <summary><span>Every file it writes</span><span class="files__sign" aria-hidden="true"></span></summary>
@@ -103,27 +102,22 @@ const md = (t: string) => t.split('`').map((part, i) => (i % 2 ? `<code>${esc(pa
     display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: clamp(1rem, 2vw, 2rem); row-gap: 1rem;
     align-items: end; margin-bottom: clamp(1.75rem, 1rem + 2vw, 2.75rem);
   }
-  .keeps__eyebrow { grid-column: 1 / -1; color: var(--ink-accent); }
   .keeps__title {
     grid-column: 1 / span 9; color: #f6f9fc; font-size: var(--fs-h1); line-height: 0.95; letter-spacing: -0.034em;
   }
   .keeps__lead { grid-column: 10 / -1; max-width: 24ch; padding-bottom: 0.5rem; color: var(--on-ink); }
 
-  /* the four statements: a numbered list on hairlines, the claim in display type, its small print beside it */
-  .keeps__list { list-style: none; margin: 0; padding: 0; border-top: 1px solid rgb(255 255 255 / 0.12); counter-reset: say; }
+  /* the four statements on hairlines: the claim in display type, its small print beside it */
+  .keeps__list { list-style: none; margin: 0; padding: 0; border-top: 1px solid rgb(255 255 255 / 0.12); }
   .keeps__row {
-    counter-increment: say; position: relative;
+    position: relative;
     display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: clamp(1rem, 2vw, 2rem); align-items: baseline;
     padding: clamp(1rem, 0.6rem + 0.9vw, 1.5rem) 0;
   }
   /* each row's hairline, drawn (so that it can draw itself in once) */
   .keeps__row::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: rgb(255 255 255 / 0.12); transform-origin: left center; }
-  .keeps__row::before {
-    content: counter(say, decimal-leading-zero) / ''; grid-column: 1;
-    font-family: var(--font-mono); font-size: var(--fs-label); letter-spacing: 0.08em; color: var(--ink-accent);
-  }
   .keeps__claim {
-    grid-column: 2 / span 6; justify-self: start; width: fit-content; margin: 0; font-family: var(--font-display); font-size: var(--fs-h3); font-weight: 380;
+    grid-column: 1 / span 7; justify-self: start; width: fit-content; margin: 0; font-family: var(--font-display); font-size: var(--fs-h3); font-weight: 380;
     line-height: 1.15; letter-spacing: -0.015em; color: #f6f9fc; font-optical-sizing: auto;
   }
   .keeps__note { grid-column: 8 / -1; margin: 0; max-width: 44ch; font-size: var(--fs-body); line-height: 1.55; color: var(--on-ink-2); }
@@ -160,9 +154,8 @@ const md = (t: string) => t.split('`').map((part, i) => (i % 2 ? `<code>${esc(pa
   }
   @media (max-width: 760px) {
     .keeps__lead { grid-column: 1 / -1; }
-    .keeps__row { grid-template-columns: 2.25rem minmax(0, 1fr); row-gap: 0.6rem; }
-    .keeps__row::before { grid-column: 1; }
-    .keeps__claim, .keeps__note { grid-column: 2; }
+    .keeps__row { grid-template-columns: minmax(0, 1fr); row-gap: 0.6rem; }
+    .keeps__claim, .keeps__note { grid-column: 1; }
   }
 
   /* ---------- arrival: once, keyed on [data-play] (proof/arrive.ts), never under reduced motion.

@@ -2,30 +2,31 @@
   "order": 6,
   "short": "Computer work",
   "title": "Working at a computer",
-  "tagline": "Sitting with a laptop, keyboard, screen or mouse within reach.",
+  "tagline": "Sitting with a laptop, keyboard or screen at their hands.",
   "status": "default",
   "scored": "not-scored",
   "motif": "desk",
   "seo": {
     "title": "Computer work detection · Roomlog",
-    "description": "How the monitor labels someone as working at a computer: seated, with a laptop, keyboard, monitor or mouse in reach. What it misses, and why it is unscored."
+    "description": "How the monitor labels someone as working at a computer: seated, with a laptop, keyboard or monitor at their hands. What it misses, and why it is unscored."
   },
   "hero": {
     "h1": "Working at a computer",
-    "accent": "seated, with a computer in reach",
-    "lead": "A seated person with a laptop, keyboard, monitor or mouse inside their box, widened by half on each side, is labelled working. The label says where someone sits and what is near them; nothing checks typing or the screen. It has only been checked by eye, on one MM-Office recording."
+    "accent": "seated, with a computer at their hands",
+    "lead": "A seated person is labelled working when a laptop, keyboard or monitor, at least 0.65 torso lengths wide, lies within reach and within 0.6 torso lengths of a wrist in view. Nothing checks typing or the screen. It has only been checked by eye, on one MM-Office recording and seven staged office videos."
   },
-  "intro": "“Working” means someone is sitting with a computer within reach and nothing else applies. It comes last: a phone at a wrist or at the ear wins, so texting at a desk counts as phone use.",
+  "intro": "“Working” means someone is sitting with a computer at their hands and nothing else applies. It comes last: a phone at a wrist or at the ear wins, so texting at a desk counts as phone use, and someone in a conversation is not working.",
   "uses": [
-    "The standard object finder, which spots laptops, keyboards, monitors and mice.",
+    "The standard object finder, which spots laptops, keyboards and monitors.",
     "The person’s posture, which must be sitting at that moment. Keeping still for 5 seconds counts as sitting.",
-    "Their reach: the area around their body, extended by half its size on each side."
+    "Their reach and hands: the computer must lie around their body, widened by half on each side, and near a wrist in view."
   ],
   "stops": [
-    "Being near a computer is not using it. Someone seated beside a laptop, reading paper or talking, still counts as working.",
-    "If the object finder misses the computer, the person is not marked as working, however long they type.",
+    "Hands at a computer are not proof of using it. Someone seated with a hand by a laptop while reading paper still counts as working.",
+    "If the object finder misses the computer, or both wrists are out of view, the person is not marked as working, however long they type.",
     "Standing at a computer is never working, because the rule needs sitting.",
-    "A television within reach counts as a computer screen."
+    "A television near their hands counts as a computer screen.",
+    "Nobody in a conversation is working. Turning to a colleague counts, and so does a colleague standing at the desk, looking at them, for about 3 s."
   ],
   "steps": [
     {
@@ -33,19 +34,19 @@
       "text": "Only a person whose posture is sitting can be working. Standing at a desk, or a posture still unknown, never is. Sitting inferred from 5 s of stillness does count."
     },
     {
-      "title": "A computer within reach",
-      "text": "A laptop, keyboard, monitor or mouse counts if its centre lies inside the person's box widened by half on each side. The detector looks about three times a second and remembers each sighting for 2 s."
+      "title": "A computer at the hands",
+      "text": "A laptop, keyboard or monitor counts if it is at least 0.65 torso lengths wide, centred inside the person’s box widened by half, and within 0.6 torso lengths of a wrist in view, which rules out most chairs and desks read as laptops."
     },
     {
-      "title": "Phones win",
-      "text": "Calls and phone use are checked first. Someone texting at their desk is using a phone, not working."
+      "title": "Phones and conversations win",
+      "text": "Calls and phone use are checked first, and a conversation replaces working. Someone texting at their desk is using a phone; someone turned to talk to a colleague is in conversation, as is someone a colleague stands beside and looks at for about 3 s."
     },
     {
       "title": "Vote over 1.5 s",
       "text": "The label is voted over 1.5 s per person. When nothing qualifies, the activity is simply none and no stretch is written."
     }
   ],
-  "evidenceNote": "Not measured yet. When this rule was added, it was checked by eye on one recording from MM-Office, a set of office videos, and desk work was labelled correctly. No test with labelled video has scored it since: neither the MM-Office nor the MEVA test has a “working” label. Treat the working time in the summary as unchecked.",
+  "evidenceNote": "Not measured yet. When this rule was added, it was checked by eye on one recording from MM-Office, a set of office videos, and desk work was labelled correctly. Its stricter form was checked by eye on seven staged office videos. No test with labelled video has scored it since: neither the MM-Office nor the MEVA test has a “working” label. Treat the working time in the summary as unchecked.",
   "commands": [
     {
       "comment": "Webcam at 720p: computers are found in the whole frame",
@@ -68,11 +69,11 @@
   "faq": [
     {
       "q": "Does working mean productive?",
-      "a": "No. It means seated with a computer in reach. It does not see the screen, keystrokes or what anyone is doing, and it has never been scored against labels. Judging a person's work by it would rest on an unmeasured signal."
+      "a": "No. It means seated with a computer at their hands. It does not see the screen, keystrokes or what anyone is doing, and it has never been scored against labels. Judging a person's work by it would rest on an unmeasured signal."
     },
     {
       "q": "Why is someone at a desk not shown as working?",
-      "a": "Usually their posture is not sitting yet: with knees hidden, the posture rule waits for 5 s of stillness. Otherwise the detector found no laptop, keyboard, monitor or mouse within reach, or a phone near their wrist or head took precedence."
+      "a": "Usually their posture is not sitting yet: with knees hidden, the posture rule waits for 5 s of stillness. Otherwise the object finder found no laptop, keyboard or monitor at their hands, their wrists were out of view, they were in a conversation, or a phone near their wrist or head took precedence."
     }
   ]
 }

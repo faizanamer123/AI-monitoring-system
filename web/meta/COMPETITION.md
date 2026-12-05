@@ -172,3 +172,13 @@ left to right like a timeline, numbers count up, rows print one after another.
   frame's edge) move with the grid: 64 px at 1280 but 12 px at 1440, where everyone tests. Wherever
   a picture's subject reaches its edge (P3 at the doorway in the time-lapse), give the picture its own
   column, and measure the overlap and the label boxes at 1100, 1280, 1440 and 1920.
+- **No labels and no numbering by habit** (2026-12-05). A section opens with its headline; no small
+  caps label above it. Numbers only where the order is the content (the five steps of "How a picture
+  becomes a line"). The page ends by asking for one thing: one button, other ways as quiet links.
+- **The first screen shows the product working** (2026-12-05): the headline over the live view and
+  its printing log, one button. The photo film that used to open the page explains it further down.
+- **Tell each idea once** (2026-12-05): the photo film is the page's only "How it works"; a
+  second telling of the same story (five photo steps) was cut rather than kept for variety.
+- **One home per idea** (2026-12-05): the log is printed by the hero and kept by "A whole morning";
+  "the picture is not kept" lives in the headline and Privacy; the FAQ asks only what no section
+  answers; one sample button per screen (the header's steps aside for the page's own).

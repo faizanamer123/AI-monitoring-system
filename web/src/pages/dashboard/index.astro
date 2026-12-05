@@ -125,6 +125,7 @@ const breadcrumb = breadcrumbSchema([{ name: 'Home', path: '' }, { name: 'Dashbo
 
           <figure class="now__stage">
             <div class="now__screen">
+              <canvas id="now-gl" aria-hidden="true" hidden></canvas>
               <canvas id="now-canvas" aria-hidden="true"></canvas>
               <!-- the person under the pointer (or tapped), inside the stage: who, posture, activity,
                    for how long, with whom. The same words are in "Who is in view" for screen readers -->
@@ -156,11 +157,19 @@ const breadcrumb = breadcrumbSchema([{ name: 'Home', path: '' }, { name: 'Dashbo
             <dl class="now__stats" id="now-stats"></dl>
           </div>
 
-          <!-- the frame becomes a row: what this view sees change, printed as it happens -->
+          <!-- the frame becomes a row: the newest rows the log kept for this camera, on a strip of paper,
+               printed as they are written (the simulated story's own rows for the sample) -->
           <aside class="tape" aria-labelledby="tape-title">
-            <h3 class="tape__title" id="tape-title">As it happens</h3>
-            <p class="tape__sub">Changes in this view, newest first. The log adds a row when each stretch ends.</p>
-            <ol class="tape__rows" id="now-tape"></ol>
+            <div class="tape__sheet">
+              <header class="tape__head">
+                <h3 class="tape__title" id="tape-title">The log</h3>
+                <p class="tape__cam" id="now-tape-cam"></p>
+              </header>
+              <div class="tape__rows" role="log" aria-live="off" aria-labelledby="tape-title">
+                <ol class="tape__list" id="now-tape"></ol>
+              </div>
+              <p class="tape__note">Newest first. The log adds a row when each stretch ends.</p>
+            </div>
           </aside>
 
           <div class="now__who">
